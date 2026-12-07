@@ -1,0 +1,1747 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>臺灣手語詞彙圖片自動裁切與打包工具</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 PDF.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- 引入 JSZip 與 FileSaver 用於打包下載 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <!-- 引入 Tesseract.js v5 支援純掃描版 PDF OCR 文字辨識 -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f8fafc;
+        }
+        .loader {
+            border: 4px solid #e2e8f0;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 36px;
+            height: 36px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* 微調裁切框與八方位控制點樣式 */
+        #modal-crop-stage {
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .crop-handle {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background-color: #ffffff;
+            border: 2px solid #ef4444;
+            border-radius: 9999px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+            transform: translate(-50%, -50%);
+            z-index: 20;
+            transition: transform 0.1s ease, background-color 0.1s ease;
+        }
+        .crop-handle:hover {
+            background-color: #ef4444;
+            transform: translate(-50%, -50%) scale(1.25);
+        }
+        /* 九宮格三分法輔助線樣式 */
+        .grid-line-v {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 1px;
+            border-left: 1px dashed rgba(255, 255, 255, 0.92);
+            box-shadow: 1px 0 0 rgba(239, 68, 68, 0.55);
+        }
+        .grid-line-h {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 1px;
+            border-top: 1px dashed rgba(255, 255, 255, 0.92);
+            box-shadow: 0 1px 0 rgba(239, 68, 68, 0.55);
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center space-x-3 min-w-0">
+                <div class="bg-blue-600 text-white p-2 rounded-lg shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                    </svg>
+                </div>
+                <div class="truncate">
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">臺灣手語詞彙裁切工具</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">自動偵測圖片內詞彙標題・滑鼠九宮格微調・一鍵打包</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center space-x-2 sm:space-x-3 shrink-0">
+                <label class="cursor-pointer bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm transition flex items-center space-x-1.5 border border-blue-200">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                    <span>選擇 PDF</span>
+                    <input type="file" id="pdf-upload" accept="application/pdf" class="hidden">
+                </label>
+
+                <button id="download-zip-btn" type="button" disabled class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-medium px-3.5 sm:px-5 py-2 rounded-lg text-xs sm:text-sm transition flex items-center space-x-1.5 shadow-sm">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    <span>打包下載 ZIP (<span id="valid-count">0</span>張)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- 初始上傳提示區塊 -->
+        <div id="upload-prompt" class="bg-white rounded-2xl border-2 border-dashed border-slate-300 p-8 sm:p-12 text-center max-w-2xl mx-auto my-12 shadow-sm">
+            <div class="w-16 h-16 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+            </div>
+            <h2 class="text-xl font-bold text-slate-800 mb-2">請上傳手語教材 PDF</h2>
+            <p class="text-slate-500 text-sm mb-6 leading-relaxed">
+                詞彙名稱一律以您上傳的檔案為準：優先讀取 PDF 內嵌文字，若為掃描版則自動以 OCR 辨識裁切區的文字，不會套用任何內建教材的詞彙名稱。<br>
+                支援滑鼠／觸控拖曳九宮格微調框、就地修改詞彙名稱與單張刪除復原，全程於瀏覽器本機處理。
+            </p>
+            <label class="cursor-pointer inline-flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white font-medium px-6 py-3 rounded-xl shadow-md transition">
+                <span>選擇 PDF 檔案開始自動裁切</span>
+                <input type="file" id="pdf-upload-main" accept="application/pdf" class="hidden">
+            </label>
+        </div>
+
+        <!-- 處理進度條 -->
+        <div id="progress-container" class="hidden bg-white rounded-xl p-6 mb-8 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center space-x-3">
+                    <div class="loader"></div>
+                    <div>
+                        <h3 class="font-bold text-slate-800" id="progress-title">正在解析 PDF 並進行智慧裁切...</h3>
+                        <p class="text-xs text-slate-500" id="progress-detail">準備中...</p>
+                    </div>
+                </div>
+                <span class="text-sm font-bold text-blue-600" id="progress-percent">0%</span>
+            </div>
+            <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                <div id="progress-bar" class="bg-blue-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- 狀態通知横幅（提示文字擷取結果、OCR進度或復原通知） -->
+        <div id="status-banner" class="hidden mb-4 px-4 py-3 rounded-xl border text-sm flex items-center justify-between gap-3">
+            <div class="flex items-center space-x-2.5">
+                <span id="status-icon" class="shrink-0"></span>
+                <span id="status-message"></span>
+            </div>
+            <button id="close-status-banner" type="button" class="text-xs opacity-70 hover:opacity-100 shrink-0">關閉</button>
+        </div>
+
+        <!-- 控制與篩選工具列 -->
+        <div id="toolbar" class="hidden flex flex-col gap-3 bg-white p-4 rounded-xl border border-slate-200 mb-6 shadow-sm">
+            <!-- 第一排：單元篩選、關鍵字搜尋與 OCR / 新增裁切框 -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
+                    <div class="flex items-center space-x-2">
+                        <span class="text-sm font-medium text-slate-600 shrink-0">單元：</span>
+                        <select id="unit-filter" class="bg-slate-50 border border-slate-300 text-slate-800 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2">
+                            <option value="all">全部單元 (共 65 個詞彙)</option>
+                        </select>
+                    </div>
+
+                    <!-- 關鍵字搜尋框 -->
+                    <div class="relative flex-1 max-w-xs">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                        </svg>
+                        <input type="text" id="search-input" placeholder="搜尋詞彙名稱或編號..." class="w-full bg-slate-50 border border-slate-300 text-slate-800 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 pl-9 pr-8 py-2">
+                        <button id="clear-search-btn" type="button" title="清除搜尋" class="hidden text-slate-400 hover:text-slate-600 absolute right-2.5 top-1/2 -translate-y-1/2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 掃描版 OCR 辨識與新增自訂頁碼裁切框 -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="run-ocr-btn" type="button" title="若上傳的是純掃描圖片 PDF，可點擊此處自動辨識各裁切圖頂部的繁體中文詞彙名稱" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-medium px-3 py-2 rounded-lg text-xs sm:text-sm transition flex items-center space-x-1.5">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span id="ocr-btn-label">OCR 辨識裁切區文字</span>
+                    </button>
+
+                    <div class="flex items-center space-x-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                        <span class="text-xs text-slate-500">頁碼：</span>
+                        <select id="add-page-select" class="bg-white border border-slate-300 text-slate-700 text-xs rounded px-1.5 py-1 focus:ring-blue-500 focus:border-blue-500"></select>
+                        <button id="add-new-crop-btn" type="button" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-2.5 py-1 rounded transition flex items-center space-x-1">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                            <span>新增詞彙框</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 第二排：選項與操作提示 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs text-slate-500">
+                <div class="flex items-center space-x-3">
+                    <label class="flex items-center space-x-1.5 cursor-pointer text-slate-600">
+                        <input type="checkbox" id="include-label" checked class="rounded text-blue-600 focus:ring-blue-500 w-3.5 h-3.5">
+                        <span>保留原書詞彙標題區塊</span>
+                    </label>
+                    <span class="text-slate-300">|</span>
+                    <span id="extract-summary" class="text-slate-600"></span>
+                </div>
+                <span>提示：點擊詞彙名稱可直接改名；點擊圖片可開啟九宮格微調框；不需要的卡片可按「刪除」</span>
+            </div>
+        </div>
+
+        <!-- 重複詞彙提醒 -->
+        <div id="dup-banner" class="hidden mb-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <svg class="w-5 h-5 shrink-0 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"></path></svg>
+            <span id="dup-banner-text" class="flex-1 min-w-[200px]"></span>
+            <button id="dup-only-btn" type="button" class="text-xs bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 px-2.5 py-1 rounded-lg font-medium transition">只看重複項目</button>
+        </div>
+
+        <!-- 詞彙圖片網格展示區 -->
+        <div id="gallery" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <!-- 動態生成的卡片將放在這裡 -->
+        </div>
+
+    </main>
+
+    <!-- 微調裁切互動視窗 (Modal) -->
+    <div id="crop-modal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-800" id="modal-title">微調裁切範圍與詞彙名稱</h3>
+                    <p class="text-xs text-slate-500">可直接拖曳紅框移動、拉動 8 個圓形控制點縮放，或在空白處拖曳框選新範圍</p>
+                </div>
+                <button id="close-modal" type="button" class="text-slate-400 hover:text-slate-600 p-1">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <div class="p-6 overflow-y-auto flex-1 grid grid-cols-1 md:grid-cols-3 gap-6 bg-slate-50">
+                <!-- 左側：整頁預覽與可拖曳縮放的九宮格紅框 -->
+                <div class="md:col-span-2 flex flex-col items-center justify-center bg-white p-4 rounded-xl border border-slate-200">
+                    <div class="w-full flex items-center justify-between mb-2">
+                        <span class="text-xs font-medium text-slate-500">滑鼠／觸控直接拖曳紅框與控制點調整（內建 3×3 九宮格對齊線）</span>
+                        <span id="drag-mode-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">就緒</span>
+                    </div>
+                    <div id="modal-crop-stage" class="relative max-h-[54vh] border border-slate-300 shadow-inner cursor-crosshair bg-slate-100">
+                        <canvas id="modal-page-canvas" class="max-h-[54vh] w-auto block pointer-events-none"></canvas>
+                        <!-- 可拖曳與縮放的紅色裁切框（內含 3×3 九宮格輔助線） -->
+                        <div id="modal-crop-box" data-action="move" class="absolute border-2 border-red-500 bg-red-500/10 cursor-move shadow-[0_0_0_9999px_rgba(15,23,42,0.32)]">
+                            <!-- 九宮格輔助線容器 -->
+                            <div id="modal-grid-overlay" class="absolute inset-0 pointer-events-none overflow-hidden">
+                                <!-- 垂直三分線 (33.33% 與 66.67%) -->
+                                <div class="grid-line-v" style="left: 33.3333%;"></div>
+                                <div class="grid-line-v" style="left: 66.6667%;"></div>
+                                <!-- 水平三分線 (33.33% 與 66.67%) -->
+                                <div class="grid-line-h" style="top: 33.3333%;"></div>
+                                <div class="grid-line-h" style="top: 66.6667%;"></div>
+                                <!-- 中央十字準心 -->
+                                <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 flex items-center justify-center">
+                                    <div class="w-full h-px bg-white/95 shadow-[0_0_2px_rgba(239,68,68,0.9)]"></div>
+                                    <div class="h-full w-px bg-white/95 shadow-[0_0_2px_rgba(239,68,68,0.9)] absolute"></div>
+                                </div>
+                            </div>
+
+                            <!-- 八方位縮放控制點 -->
+                            <div class="crop-handle cursor-nwse-resize" data-action="nw" style="left: 0%; top: 0%;"></div>
+                            <div class="crop-handle cursor-ns-resize" data-action="n" style="left: 50%; top: 0%;"></div>
+                            <div class="crop-handle cursor-nesw-resize" data-action="ne" style="left: 100%; top: 0%;"></div>
+                            <div class="crop-handle cursor-ew-resize" data-action="e" style="left: 100%; top: 50%;"></div>
+                            <div class="crop-handle cursor-nwse-resize" data-action="se" style="left: 100%; top: 100%;"></div>
+                            <div class="crop-handle cursor-ns-resize" data-action="s" style="left: 50%; top: 100%;"></div>
+                            <div class="crop-handle cursor-nesw-resize" data-action="sw" style="left: 0%; top: 100%;"></div>
+                            <div class="crop-handle cursor-ew-resize" data-action="w" style="left: 0%; top: 50%;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右側：詞彙名稱編輯、座標滑桿與裁切結果預覽 -->
+                <div class="flex flex-col justify-between space-y-4">
+                    <!-- 詞彙名稱編輯區塊 -->
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 space-y-2.5">
+                        <div class="flex items-center justify-between border-b pb-2">
+                            <h4 class="font-bold text-sm text-slate-700">詞彙名稱（影響下載檔名）</h4>
+                            <button id="reset-name-btn" type="button" class="text-xs text-slate-500 hover:text-blue-600 underline">還原預設</button>
+                        </div>
+                        <input type="text" id="modal-vocab-name" placeholder="請輸入詞彙名稱" class="w-full bg-slate-50 border border-slate-300 text-slate-800 text-sm font-medium rounded-lg focus:ring-blue-500 focus:border-blue-500 px-3 py-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-[11px] text-slate-400 truncate">檔名：<span id="modal-filename-preview" class="font-mono text-slate-600"></span></p>
+                            <button id="redetect-name-btn" type="button" class="text-[11px] bg-blue-50 hover:bg-blue-100 text-blue-700 px-2 py-1 rounded border border-blue-200 shrink-0 transition">
+                                重新偵測框內文字
+                            </button>
+                        </div>
+                        <label class="flex items-center space-x-1.5 text-xs text-slate-600 cursor-pointer pt-0.5">
+                            <input type="checkbox" id="auto-sync-name-on-move" class="rounded text-blue-600 focus:ring-blue-500 w-3.5 h-3.5">
+                            <span>移動紅框時自動偵測框內詞彙名稱</span>
+                        </label>
+                    </div>
+
+                    <!-- 座標滑桿微調區塊 -->
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 space-y-2.5">
+                        <div class="flex items-center justify-between border-b pb-2">
+                            <h4 class="font-bold text-sm text-slate-700">裁切比例微調 (%)</h4>
+                            <div class="flex items-center space-x-3">
+                                <label class="flex items-center space-x-1 text-xs text-slate-600 cursor-pointer select-none">
+                                    <input type="checkbox" id="toggle-grid-lines" checked class="rounded text-blue-600 focus:ring-blue-500 w-3.5 h-3.5">
+                                    <span>顯示九宮格</span>
+                                </label>
+                                <button id="reset-crop-btn" type="button" class="text-xs text-blue-600 hover:text-blue-800 font-medium">還原預設框</button>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span>左邊界 (X)</span><span id="val-x">0%</span></div>
+                            <input type="range" id="range-x" min="0" max="97" step="0.5" class="w-full accent-blue-600">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span>上邊界 (Y)</span><span id="val-y">0%</span></div>
+                            <input type="range" id="range-y" min="0" max="97" step="0.5" class="w-full accent-blue-600">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span>寬度 (W)</span><span id="val-w">50%</span></div>
+                            <input type="range" id="range-w" min="3" max="100" step="0.5" class="w-full accent-blue-600">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span>高度 (H)</span><span id="val-h">50%</span></div>
+                            <input type="range" id="range-h" min="3" max="100" step="0.5" class="w-full accent-blue-600">
+                        </div>
+                    </div>
+
+                    <!-- 即時裁切預覽 -->
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 flex-1 flex flex-col items-center justify-center">
+                        <span class="text-xs font-medium text-slate-400 mb-2">即時裁切預覽</span>
+                        <img id="modal-preview-img" class="max-h-36 object-contain border border-slate-200 rounded bg-white" alt="即時裁切預覽">
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-4 border-t border-slate-200 bg-white flex items-center justify-between gap-3">
+                <div>
+                    <button id="delete-modal-item-btn" type="button" class="px-3.5 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg transition flex items-center space-x-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        <span>刪除此詞彙</span>
+                    </button>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <button id="cancel-crop" type="button" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">取消</button>
+                    <button id="save-crop" type="button" class="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm">套用變更</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 誤刪復原浮動提示條 (Undo Toast) -->
+    <div id="undo-toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden">
+        <div class="bg-slate-900/95 text-white px-5 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center space-x-4 text-sm backdrop-blur-sm">
+            <div class="flex items-center space-x-2">
+                <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+                <span id="undo-toast-text">已刪除詞彙</span>
+            </div>
+            <button id="undo-delete-btn" type="button" class="bg-blue-500 hover:bg-blue-400 text-white font-bold px-3 py-1 rounded-lg text-xs transition shrink-0 shadow-sm">
+                復原刪除
+            </button>
+            <button id="close-undo-toast-btn" type="button" title="關閉通知" class="text-slate-400 hover:text-white transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 設定 PDF.js Worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        /**
+         * 預設版面座標資料庫（僅提供裁切框位置，詞彙名稱不使用此處的 name 欄位，一律由上傳檔案偵測）
+         * pdfPage: 對應 PDF 檔案的實際頁碼 (1-indexed)
+         * box: [x%, y%, w%, h%] 相對於該頁寬高的百分比座標
+         */
+        const VOCAB_DATABASE = [
+            // ================= 第1單元：你想吃什麼？ =================
+            { id: "U1_01", unit: 1, name: "外面", pdfPage: 11, box: [0.05, 0.14, 0.45, 0.38] },
+            { id: "U1_02", unit: 1, name: "吃飯", pdfPage: 11, box: [0.50, 0.14, 0.45, 0.38] },
+            { id: "U1_03", unit: 1, name: "方便", pdfPage: 11, box: [0.05, 0.53, 0.45, 0.38] },
+            { id: "U1_04", unit: 1, name: "偶爾", pdfPage: 11, box: [0.50, 0.53, 0.45, 0.38] },
+            
+            { id: "U1_05", unit: 1, name: "老是", pdfPage: 12, box: [0.04, 0.05, 0.92, 0.31] },
+            { id: "U1_06", unit: 1, name: "從來沒有", pdfPage: 12, box: [0.04, 0.36, 0.92, 0.28] },
+            { id: "U1_07", unit: 1, name: "披薩店", pdfPage: 12, box: [0.04, 0.64, 0.92, 0.29] },
+
+            { id: "U1_08", unit: 1, name: "吃披薩、披薩", pdfPage: 13, box: [0.05, 0.12, 0.44, 0.40] },
+            { id: "U1_09", unit: 1, name: "漢堡、吃漢堡", pdfPage: 13, box: [0.51, 0.12, 0.44, 0.40] },
+            { id: "U1_10", unit: 1, name: "牛排", pdfPage: 13, box: [0.05, 0.53, 0.44, 0.39] },
+            { id: "U1_11", unit: 1, name: "吃(牛排)、吃西餐", pdfPage: 13, box: [0.51, 0.53, 0.44, 0.39] },
+
+            { id: "U1_12", unit: 1, name: "試試", pdfPage: 14, box: [0.04, 0.05, 0.46, 0.45] },
+            { id: "U1_13", unit: 1, name: "最近", pdfPage: 14, box: [0.50, 0.05, 0.46, 0.45] },
+            { id: "U1_14", unit: 1, name: "水餃店", pdfPage: 14, box: [0.04, 0.50, 0.92, 0.42] },
+
+            // ================= 第2單元：餐桌禮儀 =================
+            { id: "U2_01", unit: 2, name: "來", pdfPage: 23, box: [0.05, 0.14, 0.45, 0.38] },
+            { id: "U2_02", unit: 2, name: "餐廳", pdfPage: 23, box: [0.50, 0.14, 0.45, 0.38] },
+            { id: "U2_03", unit: 2, name: "桌子", pdfPage: 23, box: [0.05, 0.53, 0.45, 0.38] },
+            { id: "U2_04", unit: 2, name: "桌子上", pdfPage: 23, box: [0.50, 0.53, 0.45, 0.38] },
+
+            { id: "U2_05", unit: 2, name: "刀子", pdfPage: 24, box: [0.05, 0.06, 0.45, 0.43] },
+            { id: "U2_06", unit: 2, name: "叉子", pdfPage: 24, box: [0.50, 0.06, 0.45, 0.43] },
+            { id: "U2_07", unit: 2, name: "湯匙", pdfPage: 24, box: [0.05, 0.50, 0.45, 0.42] },
+            { id: "U2_08", unit: 2, name: "每個", pdfPage: 24, box: [0.50, 0.50, 0.45, 0.42] },
+
+            { id: "U2_09", unit: 2, name: "吵雜、吵鬧", pdfPage: 25, box: [0.05, 0.06, 0.45, 0.43] },
+            { id: "U2_10", unit: 2, name: "切(輕輕切)", pdfPage: 25, box: [0.50, 0.06, 0.45, 0.43] },
+            { id: "U2_11", unit: 2, name: "切(大力切)", pdfPage: 25, box: [0.05, 0.50, 0.45, 0.42] },
+            { id: "U2_12", unit: 2, name: "喝湯", pdfPage: 25, box: [0.50, 0.50, 0.45, 0.42] },
+
+            { id: "U2_13", unit: 2, name: "這幾點", pdfPage: 26, box: [0.04, 0.04, 0.92, 0.31] },
+            { id: "U2_14", unit: 2, name: "禮貌", pdfPage: 26, box: [0.04, 0.35, 0.92, 0.28] },
+            { id: "U2_15", unit: 2, name: "放", pdfPage: 26, box: [0.04, 0.63, 0.46, 0.30] },
+            { id: "U2_16", unit: 2, name: "注意", pdfPage: 26, box: [0.50, 0.63, 0.46, 0.30] },
+
+            // ================= 第3單元：蔬菜對身體好 =================
+            { id: "U3_01", unit: 3, name: "蝦", pdfPage: 35, box: [0.05, 0.14, 0.45, 0.38] },
+            { id: "U3_02", unit: 3, name: "強壯", pdfPage: 35, box: [0.50, 0.14, 0.45, 0.38] },
+            { id: "U3_03", unit: 3, name: "玉米", pdfPage: 35, box: [0.05, 0.53, 0.90, 0.38] },
+
+            { id: "U3_04", unit: 3, name: "竹筍", pdfPage: 36, box: [0.04, 0.06, 0.92, 0.43] },
+            { id: "U3_05", unit: 3, name: "茄子", pdfPage: 36, box: [0.04, 0.50, 0.92, 0.42] },
+
+            { id: "U3_06", unit: 3, name: "地瓜葉", pdfPage: 37, box: [0.04, 0.10, 0.92, 0.41] },
+            { id: "U3_07", unit: 3, name: "這幾樣", pdfPage: 37, box: [0.04, 0.52, 0.92, 0.40] },
+
+            { id: "U3_08", unit: 3, name: "營養", pdfPage: 38, box: [0.04, 0.06, 0.44, 0.43] },
+            { id: "U3_09", unit: 3, name: "能", pdfPage: 38, box: [0.48, 0.06, 0.48, 0.43] },
+            { id: "U3_10", unit: 3, name: "健康", pdfPage: 38, box: [0.04, 0.50, 0.44, 0.42] },
+            { id: "U3_11", unit: 3, name: "長大", pdfPage: 38, box: [0.48, 0.50, 0.48, 0.42] },
+
+            // ================= 第4單元：刷卡還是付現？ =================
+            { id: "U4_01", unit: 4, name: "服務生", pdfPage: 47, box: [0.05, 0.14, 0.45, 0.38] },
+            { id: "U4_02", unit: 4, name: "九百五十元", pdfPage: 47, box: [0.50, 0.14, 0.45, 0.38] },
+            { id: "U4_03", unit: 4, name: "付錢", pdfPage: 47, box: [0.05, 0.53, 0.90, 0.38] },
+
+            { id: "U4_04", unit: 4, name: "刷卡", pdfPage: 48, box: [0.04, 0.06, 0.46, 0.43] },
+            { id: "U4_05", unit: 4, name: "發票", pdfPage: 48, box: [0.50, 0.06, 0.46, 0.43] },
+            { id: "U4_06", unit: 4, name: "簽名", pdfPage: 48, box: [0.04, 0.50, 0.92, 0.42] },
+
+            { id: "U4_07", unit: 4, name: "拿", pdfPage: 49, box: [0.04, 0.06, 0.92, 0.28] },
+            { id: "U4_08", unit: 4, name: "西瓜", pdfPage: 49, box: [0.04, 0.35, 0.92, 0.28] },
+            { id: "U4_09", unit: 4, name: "香蕉", pdfPage: 49, box: [0.04, 0.64, 0.92, 0.29] },
+
+            { id: "U4_10", unit: 4, name: "早餐", pdfPage: 50, box: [0.04, 0.08, 0.92, 0.41] },
+            { id: "U4_11", unit: 4, name: "地瓜", pdfPage: 50, box: [0.04, 0.50, 0.92, 0.42] },
+
+            // ================= 第5單元：回家前來個大合照 =================
+            { id: "U5_01", unit: 5, name: "之前", pdfPage: 59, box: [0.05, 0.14, 0.45, 0.38] },
+            { id: "U5_02", unit: 5, name: "招來", pdfPage: 59, box: [0.50, 0.14, 0.45, 0.38] },
+            { id: "U5_03", unit: 5, name: "負責", pdfPage: 59, box: [0.05, 0.53, 0.90, 0.38] },
+
+            { id: "U5_04", unit: 5, name: "靠攏一點", pdfPage: 60, box: [0.04, 0.06, 0.46, 0.43] },
+            { id: "U5_05", unit: 5, name: "看(我)", pdfPage: 60, box: [0.50, 0.06, 0.46, 0.43] },
+            { id: "U5_06", unit: 5, name: "馬上", pdfPage: 60, box: [0.04, 0.50, 0.92, 0.42] },
+
+            { id: "U5_07", unit: 5, name: "用LINE傳", pdfPage: 61, box: [0.04, 0.08, 0.46, 0.41] },
+            { id: "U5_08", unit: 5, name: "照片", pdfPage: 61, box: [0.50, 0.08, 0.46, 0.41] },
+            { id: "U5_09", unit: 5, name: "回憶", pdfPage: 61, box: [0.04, 0.50, 0.46, 0.42] },
+            { id: "U5_10", unit: 5, name: "如何", pdfPage: 61, box: [0.50, 0.50, 0.46, 0.42] },
+
+            { id: "U5_11", unit: 5, name: "八點", pdfPage: 62, box: [0.04, 0.06, 0.92, 0.30] },
+            { id: "U5_12", unit: 5, name: "Facebook(臉書)", pdfPage: 62, box: [0.04, 0.36, 0.92, 0.28] },
+            { id: "U5_13", unit: 5, name: "Instagram", pdfPage: 62, box: [0.04, 0.64, 0.46, 0.29] },
+            { id: "U5_14", unit: 5, name: "YouTube", pdfPage: 62, box: [0.50, 0.64, 0.46, 0.29] }
+        ];
+
+        // 單元名稱對照表
+        const UNIT_TITLES = {}; // 單元名稱不內建，統一顯示為「第N單元」，避免沿用特定教材
+
+        // 狀態儲存
+        let pdfDoc = null;
+        let uploadedBaseName = '手語詞彙'; // 上傳檔名（供輸出 ZIP 命名）
+        const pageCanvases = {}; // 快取已渲染的高解析度頁面 Canvas
+        const pageTextItems = {}; // 快取每頁解析出的正規化文字座標 [{ str, cx, cy, x0, y0, x1, y1 }]
+        const croppedItems = []; // 儲存每個詞彙的裁切結果 { ...vocab, defaultName, defaultBox, dataUrl, enabled, nameSource }
+        let currentEditingIndex = -1;
+        let isCreatingNewItem = false;
+        let creatingPageNum = 1;
+        let customItemCounter = 1;
+        let lastDeletedRecord = null; // { item, index } 供誤刪復原使用
+        let undoToastTimer = null;
+
+        // DOM 元素
+        const fileInputTop = document.getElementById('pdf-upload');
+        const fileInputMain = document.getElementById('pdf-upload-main');
+        const uploadPrompt = document.getElementById('upload-prompt');
+        const progressContainer = document.getElementById('progress-container');
+        const progressBar = document.getElementById('progress-bar');
+        const progressPercent = document.getElementById('progress-percent');
+        const progressDetail = document.getElementById('progress-detail');
+        const statusBanner = document.getElementById('status-banner');
+        const statusMessage = document.getElementById('status-message');
+        const statusIcon = document.getElementById('status-icon');
+        const toolbar = document.getElementById('toolbar');
+        const gallery = document.getElementById('gallery');
+        const dupBanner = document.getElementById('dup-banner');
+        const dupBannerText = document.getElementById('dup-banner-text');
+        const dupOnlyBtn = document.getElementById('dup-only-btn');
+        let dupOnly = false;
+
+        // 重複詞彙偵測：以名稱（去空白、忽略大小寫）比對；尚未辨識出的暫名「詞彙_N」不列入
+        function getDuplicateMap() {
+            const groups = {};
+            croppedItems.forEach(it => {
+                if (it.nameSource === 'none') return;
+                const key = it.name.replace(/\s+/g, '').toLowerCase();
+                if (!key) return;
+                (groups[key] = groups[key] || []).push(it);
+            });
+            const dups = {};
+            Object.keys(groups).forEach(k => {
+                if (groups[k].length > 1) dups[k] = groups[k];
+            });
+            return dups;
+        }
+
+        function updateDupBanner(dups) {
+            const keys = Object.keys(dups);
+            if (keys.length === 0) {
+                dupBanner.classList.add('hidden');
+                dupOnly = false;
+                return;
+            }
+            const detail = keys.slice(0, 6).map(k => {
+                const list = dups[k];
+                const pages = [...new Set(list.map(i => 'P.' + i.pdfPage))].join('、');
+                return `「${list[0].name}」×${list.length}（${pages}）`;
+            }).join('、');
+            const more = keys.length > 6 ? ` 等共 ${keys.length} 組` : '';
+            dupBannerText.textContent = `發現 ${keys.length} 組重複詞彙：${detail}${more}。請確認是否誤裁、重複框選或辨識錯誤，必要時可刪除或改名。`;
+            dupOnlyBtn.textContent = dupOnly ? '顯示全部' : '只看重複項目';
+            dupBanner.classList.remove('hidden');
+        }
+
+        dupOnlyBtn.addEventListener('click', () => {
+            dupOnly = !dupOnly;
+            renderGallery();
+        });
+        const downloadZipBtn = document.getElementById('download-zip-btn');
+        const validCountSpan = document.getElementById('valid-count');
+        const unitFilter = document.getElementById('unit-filter');
+        const searchInput = document.getElementById('search-input');
+        const clearSearchBtn = document.getElementById('clear-search-btn');
+        const extractSummary = document.getElementById('extract-summary');
+        const addPageSelect = document.getElementById('add-page-select');
+
+        // 檔名安全字元轉換輔助函式
+        function sanitizeFilename(name) {
+            const trimmed = (name || '').trim();
+            return trimmed.replace(/[\\/:*?"<>|]/g, '_');
+        }
+
+        // 顯示頂部狀態通知列
+        function showStatusBanner(type, message) {
+            statusBanner.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-800', 'bg-amber-50', 'border-amber-200', 'text-amber-800', 'bg-blue-50', 'border-blue-200', 'text-blue-800');
+            if (type === 'success') {
+                statusBanner.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
+                statusIcon.innerHTML = '<svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
+            } else if (type === 'warning') {
+                statusBanner.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-800');
+                statusIcon.innerHTML = '<svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>';
+            } else {
+                statusBanner.classList.add('bg-blue-50', 'border-blue-200', 'text-blue-800');
+                statusIcon.innerHTML = '<svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>';
+            }
+            statusMessage.textContent = message;
+        }
+
+        document.getElementById('close-status-banner').addEventListener('click', () => {
+            statusBanner.classList.add('hidden');
+        });
+
+        // 智慧詞彙標題清理與過濾（排除題號、頁碼與動作說明句子）
+        function cleanDetectedVocabTitle(rawItems) {
+            if (!rawItems || rawItems.length === 0) return '';
+
+            // 依由上到下（同一行容許 1.8% 高度誤差）、再由左到右排序
+            const sorted = [...rawItems].sort((a, b) => {
+                if (Math.abs(a.cy - b.cy) > 0.018) return a.cy - b.cy;
+                return a.cx - b.cx;
+            });
+
+            // 優先擷取裁切框上半部（標題通常位於詞彙圖片頂部或次頂部）
+            const minY = sorted[0].cy;
+            const topCandidates = sorted.filter(t => (t.cy - minY) <= 0.14);
+
+            // 將同一行的文字片段合併
+            const lines = [];
+            for (const item of topCandidates) {
+                const txt = item.str.trim();
+                if (!txt) continue;
+                const lastLine = lines[lines.length - 1];
+                if (lastLine && Math.abs(item.cy - lastLine.cy) <= 0.015) {
+                    lastLine.text += txt;
+                } else {
+                    lines.push({ cy: item.cy, text: txt });
+                }
+            }
+
+            // 逐行過濾並取出最符合詞彙名稱的文字
+            for (const line of lines) {
+                let cleaned = line.text
+                    .replace(/^[0-9０-９]+[、.．)\s]+/, '') // 移除開頭題號如 "1."、"01、"
+                    .replace(/[【】\[\]]/g, '')
+                    .replace(/\s+/g, '')
+                    .trim();
+
+                // 排除純數字（頁碼）、單一標點或過長的動作說明句子
+                if (!cleaned) continue;
+                if (/^[0-9０-９\-—]+$/.test(cleaned)) continue;
+                if (/^(動作說明|說明|注意|提示|第.+單元|生詞|詞彙)$/.test(cleaned)) continue;
+                if (cleaned.length > 18) continue;
+
+                return cleaned;
+            }
+            return '';
+        }
+
+        // 從指定頁面的 PDF 文字層中，偵測落在裁切框內的詞彙名稱
+        function detectVocabNameInBox(pageNum, box) {
+            const items = pageTextItems[pageNum];
+            if (!items || items.length === 0) return '';
+
+            const [rx, ry, rw, rh] = box;
+            const xMin = rx - 0.005;
+            const xMax = rx + rw + 0.005;
+            const yMin = ry - 0.005;
+            const yMax = ry + rh + 0.005;
+
+            const insideItems = items.filter(it =>
+                it.cx >= xMin && it.cx <= xMax &&
+                it.cy >= yMin && it.cy <= yMax
+            );
+
+            return cleanDetectedVocabTitle(insideItems);
+        }
+
+        // 解析單頁的 PDF 文字內容與正規化座標 (0 ~ 1)
+        async function extractNormalizedPageText(page, viewport) {
+            const textContent = await page.getTextContent();
+            const normalized = [];
+
+            for (const item of textContent.items) {
+                const str = (item.str || '').trim();
+                if (!str) continue;
+
+                // 將 PDF 座標轉換為與 viewport 一致的左上角原點座標
+                const tx = pdfjsLib.Util.transform(viewport.transform, item.transform);
+                const x = tx[4];
+                const y = tx[5]; // 文字基線 Y 座標
+                const w = (item.width || 0) * viewport.scale;
+                const h = Math.hypot(tx[2], tx[3]) || 12;
+
+                const cx = (x + w * 0.5) / viewport.width;
+                const cy = (y - h * 0.4) / viewport.height;
+
+                normalized.push({ str, cx, cy });
+            }
+            return normalized;
+        }
+
+        // 渲染並快取單頁 Canvas 與文字座標（支援按需載入任意頁碼）
+        async function ensurePageRenderedAndParsed(pageNum) {
+            if (!pdfDoc || pageNum < 1 || pageNum > pdfDoc.numPages) return;
+            if (pageCanvases[pageNum]) return;
+
+            const page = await pdfDoc.getPage(pageNum);
+            const viewport = page.getViewport({ scale: 2.5 });
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+
+            await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+            pageCanvases[pageNum] = canvas;
+            pageTextItems[pageNum] = await extractNormalizedPageText(page, viewport);
+        }
+
+        // 綁定上傳事件
+        fileInputTop.addEventListener('change', handleFileSelect);
+        fileInputMain.addEventListener('change', handleFileSelect);
+
+        async function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            uploadedBaseName = file.name.replace(/\.pdf$/i, '') || '手語詞彙';
+
+            uploadPrompt.classList.add('hidden');
+            statusBanner.classList.add('hidden');
+            progressContainer.classList.remove('hidden');
+            gallery.innerHTML = '';
+            croppedItems.length = 0;
+            lastDeletedRecord = null;
+            hideUndoToast();
+
+            // 清空舊檔案快取
+            Object.keys(pageCanvases).forEach(k => delete pageCanvases[k]);
+            Object.keys(pageTextItems).forEach(k => delete pageTextItems[k]);
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+                // 填充「新增詞彙框」的頁碼選單
+                addPageSelect.innerHTML = '';
+                for (let p = 1; p <= pdfDoc.numPages; p++) {
+                    const opt = document.createElement('option');
+                    opt.value = p;
+                    opt.textContent = `第 ${p} 頁`;
+                    addPageSelect.appendChild(opt);
+                }
+
+                // 篩選出在目前 PDF 總頁數範圍內的預設詞彙
+                const validVocabs = VOCAB_DATABASE.filter(v => v.pdfPage <= pdfDoc.numPages);
+                const uniquePages = [...new Set(validVocabs.map(v => v.pdfPage))];
+
+                // 若上傳的 PDF 頁數較少（例如單單元抽印本），至少渲染第 1 頁供手動新增詞彙框
+                if (uniquePages.length === 0 && pdfDoc.numPages >= 1) {
+                    uniquePages.push(1);
+                }
+
+                const totalSteps = uniquePages.length + validVocabs.length;
+                let currentStep = 0;
+                let totalTextItemsFound = 0;
+
+                // 1. 高解析度渲染相關頁面並擷取頁面文字座標
+                for (const pageNum of uniquePages) {
+                    progressDetail.textContent = `正在渲染第 ${pageNum} 頁並解析詞彙文字位置...`;
+                    await ensurePageRenderedAndParsed(pageNum);
+                    totalTextItemsFound += (pageTextItems[pageNum] ? pageTextItems[pageNum].length : 0);
+
+                    currentStep++;
+                    updateProgress(currentStep, totalSteps);
+                }
+
+                // 2. 逐一裁切詞彙圖片並比對裁切框內的詞彙名稱
+                let matchedFromPdfCount = 0;
+                for (let i = 0; i < validVocabs.length; i++) {
+                    const item = validVocabs[i];
+                    const detectedName = detectVocabNameInBox(item.pdfPage, item.box);
+                    // 名稱只來自上傳檔案；偵測不到時先用中性暫名，稍後再以 OCR 補辨識
+                    const finalName = detectedName || `詞彙_${i + 1}`;
+                    const nameSource = detectedName ? 'pdf' : 'none';
+                    if (detectedName) matchedFromPdfCount++;
+
+                    progressDetail.textContent = `正在裁切詞彙：「${finalName}」...`;
+                    const dataUrl = cropFromPage(item.pdfPage, item.box);
+
+                    croppedItems.push({
+                        ...item,
+                        name: finalName,
+                        defaultName: finalName,
+                        defaultBox: [...item.box],
+                        box: [...item.box],
+                        dataUrl: dataUrl,
+                        enabled: true,
+                        nameSource: nameSource
+                    });
+
+                    currentStep++;
+                    updateProgress(currentStep, totalSteps);
+                }
+
+                // 完成處理
+                setTimeout(() => {
+                    progressContainer.classList.add('hidden');
+                    toolbar.classList.remove('hidden');
+                    rebuildUnitFilterOptions();
+                    updateValidCount();
+                    renderGallery();
+
+                    if (validVocabs.length === 0) {
+                        extractSummary.textContent = `共 ${pdfDoc.numPages} 頁（可使用右側「新增詞彙框」）`;
+                        showStatusBanner('info', `已載入「${file.name}」（共 ${pdfDoc.numPages} 頁）。可使用工具列右側「頁碼 + 新增詞彙框」自由框選圖片並自動讀取框內詞彙名稱。`);
+                    } else if (totalTextItemsFound === 0) {
+                        extractSummary.textContent = `純掃描圖片 PDF（已載入 ${croppedItems.length} 組預設名稱）`;
+                        showStatusBanner('info', `「${file.name}」為純掃描圖片 PDF（無內嵌文字層），正在自動以 OCR 辨識圖片上的詞彙名稱...`);
+                        runOcrRecognition(true);
+                    } else {
+                        extractSummary.textContent = `已自動從 PDF 圖片區塊擷取 ${matchedFromPdfCount} / ${croppedItems.length} 個詞彙名稱`;
+                        showStatusBanner('success', `已完成「${file.name}」裁切！已自動依據各裁切框內的文字同步更新 ${matchedFromPdfCount} 個詞彙名稱。`);
+                        if (matchedFromPdfCount < croppedItems.length) runOcrRecognition(true);
+                    }
+                }, 300);
+
+            } catch (err) {
+                console.error(err);
+                progressDetail.textContent = `發生錯誤：${err.message}。請確認您上傳的是正確的 PDF 檔案。`;
+            }
+        }
+
+        // 動態更新單元篩選下拉選單（顯示各單元目前剩餘張數）
+        function rebuildUnitFilterOptions() {
+            const prevVal = unitFilter.value;
+            unitFilter.innerHTML = '';
+
+            const allOpt = document.createElement('option');
+            allOpt.value = 'all';
+            allOpt.textContent = `全部單元 (共 ${croppedItems.length} 個詞彙)`;
+            unitFilter.appendChild(allOpt);
+
+            const units = [...new Set(croppedItems.map(i => i.unit))].sort((a, b) => a - b);
+            units.forEach(u => {
+                const count = croppedItems.filter(i => i.unit === u).length;
+                const opt = document.createElement('option');
+                opt.value = String(u);
+                const title = UNIT_TITLES[u] || (u === 0 ? '自訂新增詞彙' : `第${u}單元`);
+                opt.textContent = `${title} (${count}個)`;
+                unitFilter.appendChild(opt);
+            });
+
+            if ([...unitFilter.options].some(o => o.value === prevVal)) {
+                unitFilter.value = prevVal;
+            } else {
+                unitFilter.value = 'all';
+            }
+        }
+
+        // ================= 掃描版 PDF OCR 批次辨識詞彙標題 =================
+        const runOcrBtn = document.getElementById('run-ocr-btn');
+        const ocrBtnLabel = document.getElementById('ocr-btn-label');
+
+        runOcrBtn.addEventListener('click', () => runOcrRecognition(false));
+
+        // onlyMissing=true 時只辨識尚未取得名稱的項目（nameSource 為 none）
+        async function runOcrRecognition(onlyMissing) {
+            if (croppedItems.length === 0) return;
+            runOcrBtn.disabled = true;
+            const originalLabel = ocrBtnLabel.textContent;
+            ocrBtnLabel.textContent = '載入繁中 OCR 引擎中...';
+
+            let worker = null;
+            try {
+                worker = await Tesseract.createWorker('chi_tra+eng');
+                let updatedCount = 0;
+
+                for (let i = 0; i < croppedItems.length; i++) {
+                    const item = croppedItems[i];
+                    if (onlyMissing && item.nameSource !== 'none') continue;
+                    if (item.nameSource === 'manual') continue;
+                    ocrBtnLabel.textContent = `OCR 辨識中 (${i + 1}/${croppedItems.length})...`;
+
+                    // 擷取裁切圖片頂部 26% 區域（詞彙標題位置）進行精準辨識
+                    const titleCropUrl = cropTopTitleStrip(item.pdfPage, item.box);
+                    if (!titleCropUrl) continue;
+
+                    const { data: { text } } = await worker.recognize(titleCropUrl);
+                    const cleaned = (text || '')
+                        .split('\n')[0]
+                        .replace(/^[0-9０-９]+[、.．)\s]+/, '')
+                        .replace(/[|｜【】\[\]「」『』_—\-~～•·。，,！!？?]/g, '')
+                        .replace(/\s+/g, '')
+                        .trim();
+
+                    if (cleaned && cleaned.length >= 1 && cleaned.length <= 16 && !/^[0-9０-９]+$/.test(cleaned)) {
+                        item.name = cleaned;
+                        item.defaultName = cleaned;
+                        item.nameSource = 'ocr';
+                        updatedCount++;
+                    }
+                }
+
+                renderGallery();
+                extractSummary.textContent = `OCR 已辨識更新 ${updatedCount} 個詞彙名稱`;
+                showStatusBanner('success', `OCR 辨識完成！已依據圖片上的文字自動更新 ${updatedCount} 個詞彙名稱（您仍可隨時點擊個別名稱微調）。`);
+            } catch (err) {
+                console.error('OCR 辨識失敗:', err);
+                showStatusBanner('warning', `OCR 辨識過程發生錯誤：${err.message}`);
+            } finally {
+                if (worker) {
+                    await worker.terminate();
+                }
+                ocrBtnLabel.textContent = originalLabel;
+                runOcrBtn.disabled = false;
+            }
+        }
+
+        // 擷取裁切框頂部標題帶供 OCR 使用
+        function cropTopTitleStrip(pageNum, box) {
+            const sourceCanvas = pageCanvases[pageNum];
+            if (!sourceCanvas) return '';
+            const [rx, ry, rw, rh] = box;
+            const sx = Math.floor(sourceCanvas.width * rx);
+            const sy = Math.floor(sourceCanvas.height * ry);
+            const sw = Math.floor(sourceCanvas.width * rw);
+            const sh = Math.max(20, Math.floor(sourceCanvas.height * rh * 0.28));
+
+            const c = document.createElement('canvas');
+            c.width = sw;
+            c.height = sh;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, sw, sh);
+            ctx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+            return c.toDataURL('image/png');
+        }
+
+        function updateProgress(current, total) {
+            const pct = total > 0 ? Math.round((current / total) * 100) : 100;
+            progressBar.style.width = `${pct}%`;
+            progressPercent.textContent = `${pct}%`;
+        }
+
+        // 執行單張裁切並自動去除多餘純白邊框 (Smart Trim)
+        function cropFromPage(pageNum, box) {
+            const sourceCanvas = pageCanvases[pageNum];
+            if (!sourceCanvas) return '';
+
+            const [rx, ry, rw, rh] = box;
+            const sx = Math.floor(sourceCanvas.width * rx);
+            const sy = Math.floor(sourceCanvas.height * ry);
+            const sw = Math.max(1, Math.floor(sourceCanvas.width * rw));
+            const sh = Math.max(1, Math.floor(sourceCanvas.height * rh));
+
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = sw;
+            tempCanvas.height = sh;
+            const tCtx = tempCanvas.getContext('2d');
+            
+            // 填充白底避免透明背景問題
+            tCtx.fillStyle = '#FFFFFF';
+            tCtx.fillRect(0, 0, sw, sh);
+            tCtx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+
+            return trimCanvasWhitespace(tempCanvas, 20);
+        }
+
+        // 智慧白邊修剪演算法，讓每張詞彙圖構圖緊湊美觀
+        function trimCanvasWhitespace(canvas, padding = 20) {
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            const imgData = ctx.getImageData(0, 0, w, h).data;
+
+            let minX = w, minY = h, maxX = 0, maxY = 0;
+            let found = false;
+
+            for (let y = 0; y < h; y++) {
+                for (let x = 0; x < w; x++) {
+                    const idx = (y * w + x) * 4;
+                    const r = imgData[idx];
+                    const g = imgData[idx + 1];
+                    const b = imgData[idx + 2];
+                    // 判斷非純白像素 (容許些微雜訊)
+                    if (r < 245 || g < 245 || b < 245) {
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                        found = true;
+                    }
+                }
+            }
+
+            if (!found) return canvas.toDataURL('image/png');
+
+            minX = Math.max(0, minX - padding);
+            minY = Math.max(0, minY - padding);
+            maxX = Math.min(w, maxX + padding);
+            maxY = Math.min(h, maxY + padding);
+
+            const trimmedW = maxX - minX;
+            const trimmedH = maxY - minY;
+
+            const outCanvas = document.createElement('canvas');
+            outCanvas.width = trimmedW;
+            outCanvas.height = trimmedH;
+            const outCtx = outCanvas.getContext('2d');
+            outCtx.fillStyle = '#FFFFFF';
+            outCtx.fillRect(0, 0, trimmedW, trimmedH);
+            outCtx.drawImage(canvas, minX, minY, trimmedW, trimmedH, 0, 0, trimmedW, trimmedH);
+
+            return outCanvas.toDataURL('image/png');
+        }
+
+        // 渲染圖片卡片網格（支援單元篩選、關鍵字搜尋、就地編輯名稱與單張刪除）
+        function renderGallery() {
+            const filterVal = unitFilter.value;
+            const keyword = searchInput.value.trim().toLowerCase();
+            gallery.innerHTML = '';
+
+            const dupMap = getDuplicateMap();
+            updateDupBanner(dupMap);
+
+            let renderedCount = 0;
+
+            croppedItems.forEach((item, index) => {
+                if (filterVal !== 'all' && item.unit.toString() !== filterVal) return;
+                const dupKey = item.name.replace(/\s+/g, '').toLowerCase();
+                const dupList = item.nameSource !== 'none' ? dupMap[dupKey] : null;
+                if (dupOnly && !dupList) return;
+
+                if (keyword) {
+                    const matchName = item.name.toLowerCase().includes(keyword);
+                    const matchDefault = item.defaultName.toLowerCase().includes(keyword);
+                    const matchId = item.id.toLowerCase().includes(keyword);
+                    if (!matchName && !matchDefault && !matchId) return;
+                }
+
+                renderedCount++;
+                const isModifiedName = item.name !== item.defaultName;
+
+                const card = document.createElement('div');
+                card.className = `bg-white rounded-xl border transition-all duration-200 overflow-hidden flex flex-col shadow-sm hover:shadow-md ${dupList ? 'border-amber-400 ring-2 ring-amber-200' : 'border-slate-200'} ${item.enabled ? '' : 'opacity-50'}`;
+
+                // 1. 卡片標題列（勾選框 + 單元徽章 + 可點擊改名的詞彙名稱 + 來源標記 + 頁碼）
+                const header = document.createElement('div');
+                header.className = 'px-3.5 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2';
+
+                const leftWrap = document.createElement('div');
+                leftWrap.className = 'flex items-center space-x-2 min-w-0 flex-1';
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = item.enabled;
+                checkbox.className = 'rounded text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer shrink-0';
+                checkbox.addEventListener('change', () => toggleItem(index));
+
+                const unitBadge = document.createElement('span');
+                unitBadge.className = 'text-xs font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-700 shrink-0';
+                unitBadge.textContent = item.unit === 0 ? '自訂' : `單元${item.unit}`;
+
+                // 可就地編輯的詞彙名稱容器
+                const nameContainer = document.createElement('div');
+                nameContainer.className = 'min-w-0 flex-1 flex items-center';
+
+                const nameButton = document.createElement('button');
+                nameButton.type = 'button';
+                nameButton.title = `${item.name}（點擊可直接修改詞彙名稱）`;
+                nameButton.className = 'group/name flex items-center space-x-1 text-left font-bold text-slate-800 hover:text-blue-600 text-sm truncate max-w-full rounded px-1 py-0.5 -mx-1 hover:bg-blue-50/70 transition';
+
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'truncate';
+                nameSpan.textContent = item.name;
+                nameButton.appendChild(nameSpan);
+
+                if (isModifiedName) {
+                    const modDot = document.createElement('span');
+                    modDot.title = `已手動修改（原偵測名稱：${item.defaultName}）`;
+                    modDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0';
+                    nameButton.appendChild(modDot);
+                } else if (item.nameSource === 'pdf' || item.nameSource === 'ocr') {
+                    const syncBadge = document.createElement('span');
+                    syncBadge.title = item.nameSource === 'pdf' ? '已自動從 PDF 裁切框擷取文字' : '已透過 OCR 辨識圖片文字';
+                    syncBadge.className = 'text-[10px] font-medium px-1 rounded bg-emerald-100 text-emerald-700 shrink-0';
+                    syncBadge.textContent = item.nameSource === 'pdf' ? '同步' : 'OCR';
+                    nameButton.appendChild(syncBadge);
+                }
+
+                const editIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                editIcon.setAttribute('class', 'w-3 h-3 text-slate-400 opacity-0 group-hover/name:opacity-100 shrink-0 transition');
+                editIcon.setAttribute('fill', 'none');
+                editIcon.setAttribute('stroke', 'currentColor');
+                editIcon.setAttribute('viewBox', '0 0 24 24');
+                editIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>';
+                nameButton.appendChild(editIcon);
+
+                nameButton.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    startInlineEditName(index, nameContainer);
+                });
+
+                nameContainer.appendChild(nameButton);
+                leftWrap.appendChild(checkbox);
+                leftWrap.appendChild(unitBadge);
+                leftWrap.appendChild(nameContainer);
+
+                const pageBadge = document.createElement('span');
+                pageBadge.className = 'text-xs text-slate-400 shrink-0';
+                pageBadge.textContent = `P.${item.pdfPage}`;
+
+                if (dupList) {
+                    const dupBadge = document.createElement('span');
+                    dupBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0';
+                    dupBadge.title = `與其他 ${dupList.length - 1} 個詞彙名稱相同：` + dupList.filter(i => i !== item).map(i => `${i.id}（P.${i.pdfPage}）`).join('、');
+                    dupBadge.textContent = `重複 ×${dupList.length}`;
+                    leftWrap.appendChild(dupBadge);
+                }
+
+                header.appendChild(leftWrap);
+                header.appendChild(pageBadge);
+
+                // 2. 圖片預覽區
+                const imgWrapper = document.createElement('div');
+                imgWrapper.className = 'p-4 flex-1 flex items-center justify-center bg-white min-h-[180px] relative group cursor-pointer';
+                imgWrapper.addEventListener('click', () => openCropModal(index));
+
+                const img = document.createElement('img');
+                img.src = item.dataUrl;
+                img.alt = item.name;
+                img.className = 'max-h-44 w-auto object-contain transition-transform duration-200 group-hover:scale-105';
+
+                const hoverOverlay = document.createElement('div');
+                hoverOverlay.className = 'absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/10 transition flex items-center justify-center opacity-0 group-hover:opacity-100';
+                hoverOverlay.innerHTML = '<span class="bg-slate-800/85 text-white text-xs px-3 py-1.5 rounded-full shadow">點擊微調裁切與名稱</span>';
+
+                imgWrapper.appendChild(img);
+                imgWrapper.appendChild(hoverOverlay);
+
+                // 3. 底部操作列（調整範圍 / 下載 / 刪除）
+                const footer = document.createElement('div');
+                footer.className = 'px-3.5 py-2.5 bg-slate-50 border-t border-slate-100 flex justify-between items-center text-xs gap-1';
+
+                const adjustBtn = document.createElement('button');
+                adjustBtn.type = 'button';
+                adjustBtn.className = 'text-slate-600 hover:text-blue-600 font-medium flex items-center space-x-1 transition';
+                adjustBtn.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg><span>調整範圍</span>';
+                adjustBtn.addEventListener('click', () => openCropModal(index));
+
+                const rightActions = document.createElement('div');
+                rightActions.className = 'flex items-center space-x-2.5';
+
+                const downloadBtn = document.createElement('button');
+                downloadBtn.type = 'button';
+                downloadBtn.className = 'text-blue-600 hover:text-blue-800 font-medium flex items-center space-x-1 transition';
+                downloadBtn.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg><span>下載</span>';
+                downloadBtn.addEventListener('click', () => downloadSingle(index));
+
+                const deleteBtn = document.createElement('button');
+                deleteBtn.type = 'button';
+                deleteBtn.title = '刪除此詞彙';
+                deleteBtn.className = 'text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-1.5 py-0.5 rounded font-medium flex items-center space-x-1 transition';
+                deleteBtn.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg><span>刪除</span>';
+                deleteBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    deleteItem(index);
+                });
+
+                rightActions.appendChild(downloadBtn);
+                rightActions.appendChild(deleteBtn);
+
+                footer.appendChild(adjustBtn);
+                footer.appendChild(rightActions);
+
+                card.appendChild(header);
+                card.appendChild(imgWrapper);
+                card.appendChild(footer);
+                gallery.appendChild(card);
+            });
+
+            if (renderedCount === 0 && croppedItems.length > 0) {
+                const emptyBox = document.createElement('div');
+                emptyBox.className = 'col-span-full bg-white rounded-xl border border-slate-200 p-10 text-center text-slate-500 text-sm';
+                emptyBox.textContent = '找不到符合目前篩選或搜尋條件的詞彙，請嘗試清除搜尋關鍵字或切換單元。';
+                gallery.appendChild(emptyBox);
+            } else if (croppedItems.length === 0) {
+                const emptyBox = document.createElement('div');
+                emptyBox.className = 'col-span-full bg-white rounded-xl border border-slate-200 p-10 text-center text-slate-500 text-sm';
+                emptyBox.textContent = '目前清單中沒有任何詞彙卡片，可使用上方工具列「新增詞彙框」建立新裁切項目。';
+                gallery.appendChild(emptyBox);
+            }
+        }
+
+        // 卡片標題列就地編輯名稱邏輯
+        function startInlineEditName(index, container) {
+            const item = croppedItems[index];
+            container.innerHTML = '';
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = item.name;
+            input.className = 'w-full bg-white border border-blue-500 rounded px-1.5 py-0.5 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-200';
+
+            let committed = false;
+            const commit = (save) => {
+                if (committed) return;
+                committed = true;
+                if (save) {
+                    const newVal = input.value.trim();
+                    if (newVal) {
+                        croppedItems[index].name = newVal;
+                        croppedItems[index].nameSource = 'manual';
+                    }
+                }
+                renderGallery();
+            };
+
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commit(true);
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    commit(false);
+                }
+            });
+
+            input.addEventListener('blur', () => commit(true));
+            input.addEventListener('click', (e) => e.stopPropagation());
+
+            container.appendChild(input);
+            input.focus();
+            input.select();
+        }
+
+        unitFilter.addEventListener('change', renderGallery);
+
+        searchInput.addEventListener('input', () => {
+            clearSearchBtn.classList.toggle('hidden', searchInput.value.length === 0);
+            renderGallery();
+        });
+
+        clearSearchBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            clearSearchBtn.classList.add('hidden');
+            renderGallery();
+            searchInput.focus();
+        });
+
+        function toggleItem(index) {
+            croppedItems[index].enabled = !croppedItems[index].enabled;
+            updateValidCount();
+            renderGallery();
+        }
+
+        // ================= 單張詞彙刪除與誤刪復原 (Undo Toast) =================
+        const undoToast = document.getElementById('undo-toast');
+        const undoToastText = document.getElementById('undo-toast-text');
+        const undoDeleteBtn = document.getElementById('undo-delete-btn');
+        const closeUndoToastBtn = document.getElementById('close-undo-toast-btn');
+
+        function hideUndoToast() {
+            if (undoToastTimer) {
+                clearTimeout(undoToastTimer);
+                undoToastTimer = null;
+            }
+            undoToast.classList.add('hidden');
+        }
+
+        function showUndoToast(itemName) {
+            if (undoToastTimer) {
+                clearTimeout(undoToastTimer);
+            }
+            undoToastText.textContent = `已刪除詞彙「${itemName}」`;
+            undoToast.classList.remove('hidden');
+            undoToastTimer = setTimeout(() => {
+                undoToast.classList.add('hidden');
+                lastDeletedRecord = null;
+                undoToastTimer = null;
+            }, 8000);
+        }
+
+        // 刪除指定索引的單張詞彙並觸發復原通知
+        function deleteItem(index) {
+            if (index < 0 || index >= croppedItems.length) return;
+            const [removedItem] = croppedItems.splice(index, 1);
+            lastDeletedRecord = { item: removedItem, index: index };
+
+            rebuildUnitFilterOptions();
+            updateValidCount();
+            renderGallery();
+            showUndoToast(removedItem.name);
+        }
+
+        // 點擊「復原刪除」將詞彙精準插回原索引位置
+        undoDeleteBtn.addEventListener('click', () => {
+            if (!lastDeletedRecord) return;
+            const { item, index } = lastDeletedRecord;
+            const insertPos = Math.min(index, croppedItems.length);
+            croppedItems.splice(insertPos, 0, item);
+            lastDeletedRecord = null;
+
+            hideUndoToast();
+            rebuildUnitFilterOptions();
+            updateValidCount();
+            renderGallery();
+            showStatusBanner('success', `已復原詞彙「${item.name}」。`);
+        });
+
+        closeUndoToastBtn.addEventListener('click', () => {
+            lastDeletedRecord = null;
+            hideUndoToast();
+        });
+
+        function updateValidCount() {
+            const count = croppedItems.filter(i => i.enabled).length;
+            validCountSpan.textContent = count;
+            downloadZipBtn.disabled = count === 0;
+        }
+
+        // 下載單張圖片
+        function downloadSingle(index) {
+            const item = croppedItems[index];
+            const safeName = sanitizeFilename(item.name) || item.defaultName;
+            saveAs(item.dataUrl, `${item.id}_${safeName}.png`);
+        }
+
+        // 打包下載全部選取的圖片為 ZIP
+        downloadZipBtn.addEventListener('click', async () => {
+            const enabledItems = croppedItems.filter(i => i.enabled);
+            if (enabledItems.length === 0) return;
+
+            const enabledDupCount = (() => {
+                const seen = {}; let n = 0;
+                enabledItems.forEach(i => {
+                    if (i.nameSource === 'none') return;
+                    const k = i.name.replace(/\s+/g, '').toLowerCase();
+                    if (seen[k]) n++; else seen[k] = true;
+                });
+                return n;
+            })();
+            if (enabledDupCount > 0 && !confirm(`目前勾選的詞彙中有 ${enabledDupCount} 個名稱重複，確定仍要打包下載嗎？`)) return;
+
+            const originalText = downloadZipBtn.innerHTML;
+            downloadZipBtn.disabled = true;
+            downloadZipBtn.innerHTML = `<span>正在打包 ZIP...</span>`;
+
+            try {
+                const zip = new JSZip();
+                const rootFolder = zip.folder(uploadedBaseName + "_詞彙圖庫");
+
+                enabledItems.forEach(item => {
+                    const folderName = item.unit === 0 ? "自訂新增詞彙" : `第${item.unit}單元`;
+                    const unitFolder = rootFolder.folder(folderName);
+                    const safeName = sanitizeFilename(item.name) || item.defaultName;
+                    const base64Data = item.dataUrl.split(',')[1];
+                    unitFolder.file(`${item.id}_${safeName}.png`, base64Data, { base64: true });
+                });
+
+                const content = await zip.generateAsync({ type: "blob" });
+                saveAs(content, uploadedBaseName + "_手語詞彙圖片包.zip");
+            } catch (err) {
+                console.error("打包失敗:", err);
+            } finally {
+                downloadZipBtn.disabled = false;
+                downloadZipBtn.innerHTML = originalText;
+            }
+        });
+
+        // ================= 微調裁切 Modal 邏輯（支援滑鼠／觸控互動 + 3×3 九宮格 + 詞彙名稱修改） =================
+        const cropModal = document.getElementById('crop-modal');
+        const modalCropStage = document.getElementById('modal-crop-stage');
+        const modalPageCanvas = document.getElementById('modal-page-canvas');
+        const modalCropBox = document.getElementById('modal-crop-box');
+        const modalGridOverlay = document.getElementById('modal-grid-overlay');
+        const toggleGridLinesCheckbox = document.getElementById('toggle-grid-lines');
+        const modalPreviewImg = document.getElementById('modal-preview-img');
+        const modalVocabNameInput = document.getElementById('modal-vocab-name');
+        const modalFilenamePreview = document.getElementById('modal-filename-preview');
+        const autoSyncNameCheckbox = document.getElementById('auto-sync-name-on-move');
+        const dragModeBadge = document.getElementById('drag-mode-badge');
+        const rangeX = document.getElementById('range-x');
+        const rangeY = document.getElementById('range-y');
+        const rangeW = document.getElementById('range-w');
+        const rangeH = document.getElementById('range-h');
+
+        // 切換九宮格輔助線顯示／隱藏
+        toggleGridLinesCheckbox.addEventListener('change', () => {
+            modalGridOverlay.classList.toggle('hidden', !toggleGridLinesCheckbox.checked);
+        });
+
+        // 目前的裁切百分比狀態 (0 ~ 100)
+        let currentBoxPct = { x: 0, y: 0, w: 50, h: 50 };
+
+        // 拖曳互動狀態
+        let dragState = null;
+
+        function clamp(val, min, max) {
+            return Math.min(Math.max(val, min), max);
+        }
+
+        function getActivePageNum() {
+            if (isCreatingNewItem) return creatingPageNum;
+            if (currentEditingIndex !== -1) return croppedItems[currentEditingIndex].pdfPage;
+            return 1;
+        }
+
+        function getActiveItemId() {
+            if (isCreatingNewItem) return `CUSTOM_${String(customItemCounter).padStart(2, '0')}`;
+            if (currentEditingIndex !== -1) return croppedItems[currentEditingIndex].id;
+            return 'ITEM';
+        }
+
+        function updateModalNamePreview() {
+            const pageNum = getActivePageNum();
+            const itemId = getActiveItemId();
+            const rawName = modalVocabNameInput.value.trim();
+            const fallbackName = isCreatingNewItem
+                ? `自訂詞彙_${customItemCounter}`
+                : (currentEditingIndex !== -1 ? croppedItems[currentEditingIndex].defaultName : '詞彙');
+            const displayName = rawName || fallbackName;
+            const safeName = sanitizeFilename(displayName) || fallbackName;
+
+            document.getElementById('modal-title').textContent = isCreatingNewItem
+                ? `新增詞彙裁切框 - 「${displayName}」 (第 ${pageNum} 頁)`
+                : `微調裁切與名稱 - 「${displayName}」 (第 ${pageNum} 頁)`;
+            modalFilenamePreview.textContent = `${itemId}_${safeName}.png`;
+        }
+
+        modalVocabNameInput.addEventListener('input', updateModalNamePreview);
+
+        // 重新從目前紅框範圍偵測 PDF 文字
+        document.getElementById('redetect-name-btn').addEventListener('click', () => {
+            const pageNum = getActivePageNum();
+            const box = [
+                currentBoxPct.x / 100,
+                currentBoxPct.y / 100,
+                currentBoxPct.w / 100,
+                currentBoxPct.h / 100
+            ];
+            const detected = detectVocabNameInBox(pageNum, box);
+            if (detected) {
+                modalVocabNameInput.value = detected;
+                updateModalNamePreview();
+            } else {
+                dragModeBadge.textContent = '框內無可讀取文字層';
+                dragModeBadge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium';
+                setTimeout(() => {
+                    dragModeBadge.textContent = '就緒';
+                    dragModeBadge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium';
+                }, 1800);
+            }
+        });
+
+        // 打開微調視窗（編輯既有項目）
+        function openCropModal(index) {
+            isCreatingNewItem = false;
+            currentEditingIndex = index;
+            const item = croppedItems[index];
+            document.getElementById('delete-modal-item-btn').classList.remove('hidden');
+            autoSyncNameCheckbox.checked = false;
+            modalVocabNameInput.value = item.name;
+            updateModalNamePreview();
+
+            const srcCanvas = pageCanvases[item.pdfPage];
+            modalPageCanvas.width = srcCanvas.width;
+            modalPageCanvas.height = srcCanvas.height;
+            modalPageCanvas.getContext('2d').drawImage(srcCanvas, 0, 0);
+
+            const [rx, ry, rw, rh] = item.box;
+            applyBoxPercentages(rx * 100, ry * 100, rw * 100, rh * 100, true);
+            cropModal.classList.remove('hidden');
+        }
+
+        // 從任意頁面新增詞彙框
+        document.getElementById('add-new-crop-btn').addEventListener('click', async () => {
+            if (!pdfDoc) return;
+            const targetPage = parseInt(addPageSelect.value, 10) || 1;
+            const btn = document.getElementById('add-new-crop-btn');
+            btn.disabled = true;
+
+            try {
+                await ensurePageRenderedAndParsed(targetPage);
+                isCreatingNewItem = true;
+                currentEditingIndex = -1;
+                creatingPageNum = targetPage;
+                document.getElementById('delete-modal-item-btn').classList.add('hidden');
+                autoSyncNameCheckbox.checked = true; // 新增框時預設自動偵測框內文字
+
+                const defaultNewBox = [0.05, 0.14, 0.45, 0.38];
+                const detected = detectVocabNameInBox(targetPage, defaultNewBox);
+                modalVocabNameInput.value = detected || `自訂詞彙_${customItemCounter}`;
+                updateModalNamePreview();
+
+                const srcCanvas = pageCanvases[targetPage];
+                modalPageCanvas.width = srcCanvas.width;
+                modalPageCanvas.height = srcCanvas.height;
+                modalPageCanvas.getContext('2d').drawImage(srcCanvas, 0, 0);
+
+                applyBoxPercentages(5, 14, 45, 38, true);
+                cropModal.classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        // 統一設定裁切百分比並同步 UI（紅框位置、滑桿數值、即時裁切預覽）
+        function applyBoxPercentages(x, y, w, h, shouldRenderPreview = true) {
+            const minSize = 3;
+            w = clamp(w, minSize, 100);
+            h = clamp(h, minSize, 100);
+            x = clamp(x, 0, 100 - w);
+            y = clamp(y, 0, 100 - h);
+
+            currentBoxPct = { x, y, w, h };
+
+            const xStr = x.toFixed(1);
+            const yStr = y.toFixed(1);
+            const wStr = w.toFixed(1);
+            const hStr = h.toFixed(1);
+
+            rangeX.value = xStr;
+            rangeY.value = yStr;
+            rangeW.value = wStr;
+            rangeH.value = hStr;
+
+            document.getElementById('val-x').textContent = `${xStr}%`;
+            document.getElementById('val-y').textContent = `${yStr}%`;
+            document.getElementById('val-w').textContent = `${wStr}%`;
+            document.getElementById('val-h').textContent = `${hStr}%`;
+
+            modalCropBox.style.left = `${x}%`;
+            modalCropBox.style.top = `${y}%`;
+            modalCropBox.style.width = `${w}%`;
+            modalCropBox.style.height = `${h}%`;
+
+            if (shouldRenderPreview) {
+                const pageNum = getActivePageNum();
+                const previewUrl = cropFromPage(pageNum, [x / 100, y / 100, w / 100, h / 100]);
+                modalPreviewImg.src = previewUrl;
+            }
+        }
+
+        // 取得指標相對於預覽畫布舞台的百分比座標 (0 ~ 100)
+        function getPointerPct(clientX, clientY) {
+            const rect = modalCropStage.getBoundingClientRect();
+            const px = clamp(((clientX - rect.left) / rect.width) * 100, 0, 100);
+            const py = clamp(((clientY - rect.top) / rect.height) * 100, 0, 100);
+            return { px, py };
+        }
+
+        // 開始滑鼠或觸控拖曳操作
+        function startCropDrag(clientX, clientY, action) {
+            const { px, py } = getPointerPct(clientX, clientY);
+            dragState = {
+                action,
+                startPx: px,
+                startPy: py,
+                startBox: { ...currentBoxPct }
+            };
+
+            const modeLabels = {
+                move: '移動裁切框',
+                draw: '框選新範圍',
+                nw: '調整左上角',
+                n: '調整上邊界',
+                ne: '調整右上角',
+                e: '調整右邊界',
+                se: '調整右下角',
+                s: '調整下邊界',
+                sw: '調整左下角',
+                w: '調整左邊界'
+            };
+            dragModeBadge.textContent = modeLabels[action] || '調整中';
+            dragModeBadge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium';
+        }
+
+        // 執行拖曳更新
+        function moveCropDrag(clientX, clientY) {
+            if (!dragState) return;
+            const { px, py } = getPointerPct(clientX, clientY);
+            const dx = px - dragState.startPx;
+            const dy = py - dragState.startPy;
+            const sb = dragState.startBox;
+            const minSize = 3;
+
+            let nx = sb.x;
+            let ny = sb.y;
+            let nw = sb.w;
+            let nh = sb.h;
+
+            if (dragState.action === 'move') {
+                nx = clamp(sb.x + dx, 0, 100 - sb.w);
+                ny = clamp(sb.y + dy, 0, 100 - sb.h);
+            } else if (dragState.action === 'draw') {
+                nx = Math.min(dragState.startPx, px);
+                ny = Math.min(dragState.startPy, py);
+                nw = Math.max(minSize, Math.abs(px - dragState.startPx));
+                nh = Math.max(minSize, Math.abs(py - dragState.startPy));
+                if (nx + nw > 100) nw = 100 - nx;
+                if (ny + nh > 100) nh = 100 - ny;
+            } else {
+                const right = sb.x + sb.w;
+                const bottom = sb.y + sb.h;
+
+                if (dragState.action.includes('w')) {
+                    nx = clamp(sb.x + dx, 0, right - minSize);
+                    nw = right - nx;
+                }
+                if (dragState.action.includes('e')) {
+                    nw = clamp(sb.w + dx, minSize, 100 - sb.x);
+                }
+                if (dragState.action.includes('n')) {
+                    ny = clamp(sb.y + dy, 0, bottom - minSize);
+                    nh = bottom - ny;
+                }
+                if (dragState.action.includes('s')) {
+                    nh = clamp(sb.h + dy, minSize, 100 - sb.y);
+                }
+            }
+
+            applyBoxPercentages(nx, ny, nw, nh, true);
+        }
+
+        // 結束拖曳操作
+        function endCropDrag() {
+            if (!dragState) return;
+            dragState = null;
+            dragModeBadge.textContent = '就緒';
+            dragModeBadge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium';
+
+            // 若勾選自動偵測，在放開滑鼠後自動更新框內詞彙名稱
+            if (autoSyncNameCheckbox.checked) {
+                const pageNum = getActivePageNum();
+                const box = [
+                    currentBoxPct.x / 100,
+                    currentBoxPct.y / 100,
+                    currentBoxPct.w / 100,
+                    currentBoxPct.h / 100
+                ];
+                const detected = detectVocabNameInBox(pageNum, box);
+                if (detected) {
+                    modalVocabNameInput.value = detected;
+                    updateModalNamePreview();
+                }
+            }
+        }
+
+        // 滑鼠按下事件（支援控制點縮放、紅框內部平移、空白處重新拉框）
+        modalCropStage.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            const targetAction = e.target.dataset ? e.target.dataset.action : null;
+            startCropDrag(e.clientX, e.clientY, targetAction || 'draw');
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!dragState) return;
+            e.preventDefault();
+            moveCropDrag(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('mouseup', () => {
+            endCropDrag();
+        });
+
+        // 觸控螢幕支援（手機／平板觸控拖曳微調框）
+        modalCropStage.addEventListener('touchstart', (e) => {
+            if (e.touches.length !== 1) return;
+            e.preventDefault();
+            const touch = e.touches[0];
+            const targetAction = e.target.dataset ? e.target.dataset.action : null;
+            startCropDrag(touch.clientX, touch.clientY, targetAction || 'draw');
+        }, { passive: false });
+
+        window.addEventListener('touchmove', (e) => {
+            if (!dragState || e.touches.length !== 1) return;
+            e.preventDefault();
+            const touch = e.touches[0];
+            moveCropDrag(touch.clientX, touch.clientY);
+        }, { passive: false });
+
+        window.addEventListener('touchend', () => {
+            endCropDrag();
+        });
+
+        // 滑桿同步更新裁切框
+        [rangeX, rangeY, rangeW, rangeH].forEach(el => {
+            el.addEventListener('input', () => {
+                applyBoxPercentages(
+                    parseFloat(rangeX.value),
+                    parseFloat(rangeY.value),
+                    parseFloat(rangeW.value),
+                    parseFloat(rangeH.value),
+                    true
+                );
+            });
+        });
+
+        // 還原預設裁切框
+        document.getElementById('reset-crop-btn').addEventListener('click', () => {
+            if (isCreatingNewItem) {
+                applyBoxPercentages(5, 14, 45, 38, true);
+                return;
+            }
+            if (currentEditingIndex === -1) return;
+            const [rx, ry, rw, rh] = croppedItems[currentEditingIndex].defaultBox;
+            applyBoxPercentages(rx * 100, ry * 100, rw * 100, rh * 100, true);
+        });
+
+        // 還原預設詞彙名稱
+        document.getElementById('reset-name-btn').addEventListener('click', () => {
+            if (isCreatingNewItem) {
+                modalVocabNameInput.value = `自訂詞彙_${customItemCounter}`;
+                updateModalNamePreview();
+                return;
+            }
+            if (currentEditingIndex === -1) return;
+            modalVocabNameInput.value = croppedItems[currentEditingIndex].defaultName;
+            updateModalNamePreview();
+        });
+
+        // 套用變更（支援更新既有詞彙或儲存新增的詞彙框）
+        document.getElementById('save-crop').addEventListener('click', () => {
+            const newBox = [
+                currentBoxPct.x / 100,
+                currentBoxPct.y / 100,
+                currentBoxPct.w / 100,
+                currentBoxPct.h / 100
+            ];
+
+            if (isCreatingNewItem) {
+                const newId = `CUSTOM_${String(customItemCounter).padStart(2, '0')}`;
+                const inputName = modalVocabNameInput.value.trim() || `自訂詞彙_${customItemCounter}`;
+                customItemCounter++;
+
+                croppedItems.push({
+                    id: newId,
+                    unit: 0,
+                    name: inputName,
+                    defaultName: inputName,
+                    pdfPage: creatingPageNum,
+                    defaultBox: [...newBox],
+                    box: [...newBox],
+                    dataUrl: modalPreviewImg.src,
+                    enabled: true,
+                    nameSource: 'manual'
+                });
+
+                rebuildUnitFilterOptions();
+                updateValidCount();
+                closeCropModal();
+                renderGallery();
+                return;
+            }
+
+            if (currentEditingIndex === -1) return;
+            const inputName = modalVocabNameInput.value.trim();
+            if (inputName && inputName !== croppedItems[currentEditingIndex].name) {
+                croppedItems[currentEditingIndex].name = inputName;
+                croppedItems[currentEditingIndex].nameSource = 'manual';
+            }
+
+            croppedItems[currentEditingIndex].box = newBox;
+            croppedItems[currentEditingIndex].dataUrl = modalPreviewImg.src;
+            closeCropModal();
+            renderGallery();
+        });
+
+        // 微調視窗底部左側「刪除此詞彙」按鈕
+        document.getElementById('delete-modal-item-btn').addEventListener('click', () => {
+            if (isCreatingNewItem || currentEditingIndex === -1) return;
+            const targetIdx = currentEditingIndex;
+            closeCropModal();
+            deleteItem(targetIdx);
+        });
+
+        function closeCropModal() {
+            isCreatingNewItem = false;
+            currentEditingIndex = -1;
+            cropModal.classList.add('hidden');
+        }
+
+        document.getElementById('close-modal').addEventListener('click', closeCropModal);
+        document.getElementById('cancel-crop').addEventListener('click', closeCropModal);
+    </script>
+</body>
+</html>
