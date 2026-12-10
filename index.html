@@ -366,12 +366,12 @@
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
         /**
-         * 預設版面座標資料庫（僅提供裁切框位置，詞彙名稱不使用此處的 name 欄位，一律由上傳檔案偵測）
+         * 預設版面座標資料庫（僅提供頁碼與初始參考位置，實際裁切框會優先依據該頁詞彙標題與圖文區塊精準對齊，詞彙名稱與檔名一律由裁切圖片內文字決定）
          * pdfPage: 對應 PDF 檔案的實際頁碼 (1-indexed)
-         * box: [x%, y%, w%, h%] 相對於該頁寬高的百分比座標
+         * box: [x%, y%, w%, h%] 相對於該頁寬高的參考百分比座標
          */
         const VOCAB_DATABASE = [
-            // ================= 第1單元：你想吃什麼？ =================
+            // ================= 第1單元 =================
             { id: "U1_01", unit: 1, name: "外面", pdfPage: 11, box: [0.05, 0.14, 0.45, 0.38] },
             { id: "U1_02", unit: 1, name: "吃飯", pdfPage: 11, box: [0.50, 0.14, 0.45, 0.38] },
             { id: "U1_03", unit: 1, name: "方便", pdfPage: 11, box: [0.05, 0.53, 0.45, 0.38] },
@@ -390,7 +390,7 @@
             { id: "U1_13", unit: 1, name: "最近", pdfPage: 14, box: [0.50, 0.05, 0.46, 0.45] },
             { id: "U1_14", unit: 1, name: "水餃店", pdfPage: 14, box: [0.04, 0.50, 0.92, 0.42] },
 
-            // ================= 第2單元：餐桌禮儀 =================
+            // ================= 第2單元 =================
             { id: "U2_01", unit: 2, name: "來", pdfPage: 23, box: [0.05, 0.14, 0.45, 0.38] },
             { id: "U2_02", unit: 2, name: "餐廳", pdfPage: 23, box: [0.50, 0.14, 0.45, 0.38] },
             { id: "U2_03", unit: 2, name: "桌子", pdfPage: 23, box: [0.05, 0.53, 0.45, 0.38] },
@@ -411,7 +411,7 @@
             { id: "U2_15", unit: 2, name: "放", pdfPage: 26, box: [0.04, 0.63, 0.46, 0.30] },
             { id: "U2_16", unit: 2, name: "注意", pdfPage: 26, box: [0.50, 0.63, 0.46, 0.30] },
 
-            // ================= 第3單元：蔬菜對身體好 =================
+            // ================= 第3單元 =================
             { id: "U3_01", unit: 3, name: "蝦", pdfPage: 35, box: [0.05, 0.14, 0.45, 0.38] },
             { id: "U3_02", unit: 3, name: "強壯", pdfPage: 35, box: [0.50, 0.14, 0.45, 0.38] },
             { id: "U3_03", unit: 3, name: "玉米", pdfPage: 35, box: [0.05, 0.53, 0.90, 0.38] },
@@ -427,7 +427,7 @@
             { id: "U3_10", unit: 3, name: "健康", pdfPage: 38, box: [0.04, 0.50, 0.44, 0.42] },
             { id: "U3_11", unit: 3, name: "長大", pdfPage: 38, box: [0.48, 0.50, 0.48, 0.42] },
 
-            // ================= 第4單元：刷卡還是付現？ =================
+            // ================= 第4單元 =================
             { id: "U4_01", unit: 4, name: "服務生", pdfPage: 47, box: [0.05, 0.14, 0.45, 0.38] },
             { id: "U4_02", unit: 4, name: "九百五十元", pdfPage: 47, box: [0.50, 0.14, 0.45, 0.38] },
             { id: "U4_03", unit: 4, name: "付錢", pdfPage: 47, box: [0.05, 0.53, 0.90, 0.38] },
@@ -443,7 +443,7 @@
             { id: "U4_10", unit: 4, name: "早餐", pdfPage: 50, box: [0.04, 0.08, 0.92, 0.41] },
             { id: "U4_11", unit: 4, name: "地瓜", pdfPage: 50, box: [0.04, 0.50, 0.92, 0.42] },
 
-            // ================= 第5單元：回家前來個大合照 =================
+            // ================= 第5單元 =================
             { id: "U5_01", unit: 5, name: "之前", pdfPage: 59, box: [0.05, 0.14, 0.45, 0.38] },
             { id: "U5_02", unit: 5, name: "招來", pdfPage: 59, box: [0.50, 0.14, 0.45, 0.38] },
             { id: "U5_03", unit: 5, name: "負責", pdfPage: 59, box: [0.05, 0.53, 0.90, 0.38] },
@@ -495,6 +495,7 @@
         const dupBanner = document.getElementById('dup-banner');
         const dupBannerText = document.getElementById('dup-banner-text');
         const dupOnlyBtn = document.getElementById('dup-only-btn');
+        const includeLabelCheckbox = document.getElementById('include-label');
         let dupOnly = false;
 
         // 重複詞彙偵測：以名稱（去空白、忽略大小寫）比對；尚未辨識出的暫名「詞彙_N」不列入
@@ -549,6 +550,20 @@
             return trimmed.replace(/[\\/:*?"<>|]/g, '_');
         }
 
+        // 依據裁切出的圖片文字產生安全檔名（保留原圖文字，同資料夾內重名時自動加序號避免覆蓋）
+        function buildImageFilename(item, usedNamesSet = null) {
+            const base = sanitizeFilename(item.name) || sanitizeFilename(item.defaultName) || '未命名詞彙';
+            if (!usedNamesSet) return `${base}.png`;
+            let candidate = base;
+            let suffix = 2;
+            while (usedNamesSet.has(candidate.toLowerCase())) {
+                candidate = `${base}_${suffix}`;
+                suffix++;
+            }
+            usedNamesSet.add(candidate.toLowerCase());
+            return `${candidate}.png`;
+        }
+
         // 顯示頂部狀態通知列
         function showStatusBanner(type, message) {
             statusBanner.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-800', 'bg-amber-50', 'border-amber-200', 'text-amber-800', 'bg-blue-50', 'border-blue-200', 'text-blue-800');
@@ -569,7 +584,7 @@
             statusBanner.classList.add('hidden');
         });
 
-        // 智慧詞彙標題清理與過濾（排除題號、頁碼與動作說明句子）
+        // 智慧詞彙標題清理與過濾（排除題號、頁碼、頁首橫幅「手語詞彙」、側邊單元標籤與動作說明句子）
         function cleanDetectedVocabTitle(rawItems) {
             if (!rawItems || rawItems.length === 0) return '';
 
@@ -604,10 +619,10 @@
                     .replace(/\s+/g, '')
                     .trim();
 
-                // 排除純數字（頁碼）、單一標點或過長的動作說明句子
+                // 排除純數字（頁碼）、單一標點、頁首橫幅「手語詞彙」、單元標題或過長的動作說明句子
                 if (!cleaned) continue;
                 if (/^[0-9０-９\-—]+$/.test(cleaned)) continue;
-                if (/^(動作說明|說明|注意|提示|第.+單元|生詞|詞彙)$/.test(cleaned)) continue;
+                if (/^(動作說明|說明|注意|提示|第.+單元|第.+冊|單元[0-9０-９一二三四五六七八九十]*|生詞|詞彙|手語詞彙|手語生詞)$/.test(cleaned)) continue;
                 if (cleaned.length > 18) continue;
 
                 return cleaned;
@@ -634,6 +649,233 @@
             return cleanDetectedVocabTitle(insideItems);
         }
 
+        // 精準偵測單頁中的手語詞彙區塊（自動排除頁首「手語詞彙」橫幅、側邊直書「單元N」色塊與頁眉文字，只保留真正的手語詞彙圖卡）
+        function detectPrecisePageVocabs(pageNum, fallbackRefs) {
+            const textItems = pageTextItems[pageNum] || [];
+            const canvas = pageCanvases[pageNum];
+            if (!canvas) return [];
+
+            // 1. 若具備 PDF 文字層，先按行群組文字並辨識詞彙標題
+            if (textItems.length > 0) {
+                // 預先排除靠頁面最右側邊緣（x > 0.87）的直書單元書籤（例如圖2、圖3中的側邊直排「單元1」「單元2」「狗狗身體不…」「帶狗狗看醫生」）
+                const mainAreaTextItems = textItems.filter(it => it.cx <= 0.875 && it.x0 <= 0.865);
+
+                const sorted = [...mainAreaTextItems].sort((a, b) => {
+                    if (Math.abs(a.cy - b.cy) > 0.014) return a.cy - b.cy;
+                    return a.cx - b.cx;
+                });
+
+                // 合併同行相鄰文字片段（水平間距 < 0.065 視為同一詞彙標題，避免左右兩欄同行標題誤併）
+                const tokens = [];
+                for (const item of sorted) {
+                    const last = tokens[tokens.length - 1];
+                    if (last && Math.abs(item.cy - last.cy) <= 0.014 && (item.x0 - last.x1) <= 0.065) {
+                        last.str += item.str;
+                        last.x0 = Math.min(last.x0, item.x0);
+                        last.y0 = Math.min(last.y0, item.y0);
+                        last.x1 = Math.max(last.x1, item.x1);
+                        last.y1 = Math.max(last.y1, item.y1);
+                        last.cx = (last.x0 + last.x1) * 0.5;
+                        last.cy = (last.y0 + last.y1) * 0.5;
+                        last.fontSize = Math.max(last.fontSize, item.fontSize);
+                    } else {
+                        tokens.push({ ...item });
+                    }
+                }
+
+                // 過濾出候選詞彙標題（排除頁首「手語詞彙」藍綠橫幅、單元頁眉標示、頁尾頁碼、以及「動作說明」或長句說明）
+                const headerRegex = /^(第[一二三四五六七八九十0-9０-９]+(單元|冊)|單元[0-9０-９一二三四五六七八九十]*|動作說明|說明|注意|提示|詞彙|生詞|手語詞彙|手語生詞|對話|句型|練習|文化小常識)/;
+                const titleCandidates = tokens.filter(t => {
+                    if (t.cy < 0.045 || t.cy > 0.93) return false;
+                    const cleaned = t.str
+                        .replace(/^[0-9０-９]+[、.．)\s]+/, '')
+                        .replace(/[【】\[\]]/g, '')
+                        .replace(/\s+/g, '')
+                        .trim();
+                    if (!cleaned) return false;
+                    if (/^[0-9０-９\-—]+$/.test(cleaned)) return false;
+                    if (headerRegex.test(cleaned)) return false;
+                    if (/第[一二三四五六七八九十0-9０-９]+(冊|單元)/.test(cleaned)) return false;
+                    if (/[。！？；：]/.test(cleaned)) return false;
+                    if (cleaned.length > 16) return false;
+                    // 若為直書單字碎片（寬高比過窄且位於邊緣）則排除
+                    const tokW = Math.max(0.001, t.x1 - t.x0);
+                    const tokH = Math.max(0.001, t.y1 - t.y0);
+                    if (cleaned.length === 1 && tokH > tokW * 1.4 && t.cx > 0.82) return false;
+                    // 若本身為動作描述長子句則排除
+                    if (cleaned.length >= 6 && /(手心|手指|右手|左手|雙手|掌心|向前|向後|向內|向外|微彎|擺動|重疊|點一下)/.test(cleaned)) return false;
+                    return true;
+                });
+
+                if (titleCandidates.length > 0) {
+                    // 將 Y 座標相近（<= 0.035）的標題歸為同一列（Row）
+                    const rows = [];
+                    for (const cand of titleCandidates) {
+                        const row = rows.find(r => Math.abs(r.avgY - cand.cy) <= 0.035);
+                        if (row) {
+                            row.items.push(cand);
+                            row.avgY = row.items.reduce((s, x) => s + x.cy, 0) / row.items.length;
+                        } else {
+                            rows.push({ avgY: cand.cy, items: [cand] });
+                        }
+                    }
+                    rows.sort((a, b) => a.avgY - b.avgY);
+                    rows.forEach(r => r.items.sort((a, b) => a.cx - b.cx));
+
+                    const results = [];
+                    for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+                        const row = rows[rIdx];
+                        const nextRowTop = (rIdx + 1 < rows.length)
+                            ? Math.max(row.avgY + 0.08, rows[rIdx + 1].items.reduce((m, it) => Math.min(m, it.y0), 1) - 0.012)
+                            : 0.955;
+
+                        // 排除右側邊欄（x > 0.88）避免裁入側邊直書「單元N」色塊
+                        const contentRightLimit = 0.885;
+                        const cols = row.items.length;
+                        for (let cIdx = 0; cIdx < cols; cIdx++) {
+                            const titleTok = row.items[cIdx];
+                            const cleanName = titleTok.str
+                                .replace(/^[0-9０-９]+[、.．)\s]+/, '')
+                                .replace(/[【】\[\]]/g, '')
+                                .replace(/\s+/g, '')
+                                .trim();
+
+                            // 計算水平欄位邊界（依據同列相鄰標題的中點切分）
+                            const leftBound = (cIdx === 0)
+                                ? 0.025
+                                : Math.max(0.025, (row.items[cIdx - 1].x1 + titleTok.x0) * 0.5 - 0.01);
+                            const rightBound = (cIdx === cols - 1)
+                                ? contentRightLimit
+                                : Math.min(contentRightLimit, (titleTok.x1 + row.items[cIdx + 1].x0) * 0.5 + 0.01);
+
+                            const rawTop = Math.max(0.02, titleTok.y0 - 0.015);
+                            const rawBottom = Math.min(0.97, nextRowTop);
+                            const roughBox = [
+                                leftBound,
+                                rawTop,
+                                Math.max(0.08, rightBound - leftBound),
+                                Math.max(0.08, rawBottom - rawTop)
+                            ];
+
+                            // 利用像素非白邊界在粗略欄位內進行二次精準緊縮
+                            const refinedBox = refineBoxByPixelContent(canvas, roughBox, titleTok);
+
+                            // 過濾無效的頁首橫幅、側邊標籤或高度過扁的雜訊區塊（真正的詞彙圖卡均包含人物動作圖，高度至少佔頁面 15%）
+                            if (!isValidVocabCardBox(refinedBox, cleanName)) continue;
+
+                            results.push({
+                                name: cleanName,
+                                box: refinedBox,
+                                nameSource: 'pdf'
+                            });
+                        }
+                    }
+
+                    if (results.length > 0) return results;
+                }
+            }
+
+            // 2. 若無文字層（純掃描版 PDF），沿用參考框並針對像素內容做緊縮微調，同時排除頁首橫幅與側邊標籤
+            const fallbackResults = [];
+            for (const ref of fallbackRefs) {
+                const clippedRef = [
+                    ref.box[0],
+                    ref.box[1],
+                    Math.min(ref.box[2], 0.885 - ref.box[0]),
+                    ref.box[3]
+                ];
+                const refined = refineBoxByPixelContent(canvas, clippedRef, null);
+                if (!isValidVocabCardBox(refined, '')) continue;
+                fallbackResults.push({
+                    name: '',
+                    box: refined,
+                    nameSource: 'none'
+                });
+            }
+            return fallbackResults;
+        }
+
+        // 驗證裁切框是否為有效的手語詞彙圖卡（排除頁首「手語詞彙」橫幅、右側直書單元色塊、以及殘缺頁眉）
+        function isValidVocabCardBox(box, name) {
+            const [x, y, w, h] = box;
+            // 1. 排除名稱為非詞彙標示者
+            if (name && /^(手語詞彙|手語生詞|單元[0-9０-９一二三四五六七八九十]*|第.+冊|第.+單元)$/.test(name)) {
+                return false;
+            }
+            // 2. 排除位於頁面最頂部橫幅區域的扁平色帶（如圖1「手語詞彙」橫幅：y < 0.06 且 h < 0.16）
+            if (y < 0.06 && h < 0.16) {
+                return false;
+            }
+            // 3. 排除貼近頁面最右側的直書單元書籤（如圖2、圖3「單元1」「單元2」色塊：x > 0.80 且 w < 0.18）
+            if (x > 0.80 && w < 0.18) {
+                return false;
+            }
+            // 4. 真正的詞彙圖卡包含標題＋手語人物插圖，高度應至少佔頁面 15.5%、寬度至少佔 12%
+            if (h < 0.155 || w < 0.12) {
+                return false;
+            }
+            return true;
+        }
+
+        // 依據頁面實際像素分布，將裁切框精準貼合該詞彙的標題與插畫外接矩形
+        function refineBoxByPixelContent(canvas, roughBox, titleTok) {
+            const [rx, ry, rw, rh] = roughBox;
+            const W = canvas.width;
+            const H = canvas.height;
+            const x0 = Math.max(0, Math.floor(rx * W));
+            const y0 = Math.max(0, Math.floor(ry * H));
+            const x1 = Math.min(W, Math.ceil((rx + rw) * W));
+            const y1 = Math.min(H, Math.ceil((ry + rh) * H));
+            const bw = x1 - x0;
+            const bh = y1 - y0;
+            if (bw <= 10 || bh <= 10) return [...roughBox];
+
+            const ctx = canvas.getContext('2d');
+            const imgData = ctx.getImageData(x0, y0, bw, bh).data;
+
+            // 若不包含標題文字（使用者取消勾選「保留原書詞彙標題區塊」），將起始 Y 下移至標題下方
+            let scanStartY = 0;
+            if (includeLabelCheckbox && !includeLabelCheckbox.checked && titleTok) {
+                const titleBottomPx = Math.floor(titleTok.y1 * H) - y0 + Math.round(H * 0.006);
+                if (titleBottomPx > 0 && titleBottomPx < bh * 0.45) {
+                    scanStartY = titleBottomPx;
+                }
+            }
+
+            let minX = bw, maxX = 0, minY = bh, maxY = 0;
+            let found = false;
+            const step = 2; // 隔點取樣兼顧精準度與效能
+
+            for (let y = scanStartY; y < bh; y += step) {
+                for (let x = 0; x < bw; x += step) {
+                    const idx = (y * bw + x) * 4;
+                    if (imgData[idx] < 242 || imgData[idx + 1] < 242 || imgData[idx + 2] < 242) {
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                        found = true;
+                    }
+                }
+            }
+
+            if (!found || maxX <= minX || maxY <= minY) return [...roughBox];
+
+            const padX = Math.round(W * 0.012);
+            const padY = Math.round(H * 0.012);
+            const finalX0 = Math.max(0, x0 + minX - padX);
+            const finalY0 = Math.max(0, y0 + minY - padY);
+            const finalX1 = Math.min(W, x0 + maxX + padX);
+            const finalY1 = Math.min(H, y0 + maxY + padY);
+
+            return [
+                finalX0 / W,
+                finalY0 / H,
+                Math.max(0.05, (finalX1 - finalX0) / W),
+                Math.max(0.05, (finalY1 - finalY0) / H)
+            ];
+        }
+
         // 解析單頁的 PDF 文字內容與正規化座標 (0 ~ 1)
         async function extractNormalizedPageText(page, viewport) {
             const textContent = await page.getTextContent();
@@ -650,10 +892,14 @@
                 const w = (item.width || 0) * viewport.scale;
                 const h = Math.hypot(tx[2], tx[3]) || 12;
 
-                const cx = (x + w * 0.5) / viewport.width;
-                const cy = (y - h * 0.4) / viewport.height;
+                const x0 = x / viewport.width;
+                const x1 = (x + w) / viewport.width;
+                const y0 = (y - h * 0.85) / viewport.height;
+                const y1 = (y + h * 0.15) / viewport.height;
+                const cx = (x0 + x1) * 0.5;
+                const cy = (y0 + y1) * 0.5;
 
-                normalized.push({ str, cx, cy });
+                normalized.push({ str, cx, cy, x0, y0, x1, y1, fontSize: h });
             }
             return normalized;
         }
@@ -709,16 +955,18 @@
                     addPageSelect.appendChild(opt);
                 }
 
-                // 篩選出在目前 PDF 總頁數範圍內的預設詞彙
+                // 篩選出在目前 PDF 總頁數範圍內的參考詞彙頁碼
                 const validVocabs = VOCAB_DATABASE.filter(v => v.pdfPage <= pdfDoc.numPages);
                 const uniquePages = [...new Set(validVocabs.map(v => v.pdfPage))];
 
-                // 若上傳的 PDF 頁數較少（例如單單元抽印本），至少渲染第 1 頁供手動新增詞彙框
+                // 若上傳的 PDF 頁數較少（例如單單元抽印本），則掃描全部頁面以自動偵測詞彙圖文
                 if (uniquePages.length === 0 && pdfDoc.numPages >= 1) {
-                    uniquePages.push(1);
+                    for (let p = 1; p <= pdfDoc.numPages; p++) {
+                        uniquePages.push(p);
+                    }
                 }
 
-                const totalSteps = uniquePages.length + validVocabs.length;
+                const totalSteps = uniquePages.length * 2;
                 let currentStep = 0;
                 let totalTextItemsFound = 0;
 
@@ -732,29 +980,39 @@
                     updateProgress(currentStep, totalSteps);
                 }
 
-                // 2. 逐一裁切詞彙圖片並比對裁切框內的詞彙名稱
+                // 2. 逐頁精準偵測並裁切手語詞彙圖塊，並以圖片內文字作為名稱與檔名
                 let matchedFromPdfCount = 0;
-                for (let i = 0; i < validVocabs.length; i++) {
-                    const item = validVocabs[i];
-                    const detectedName = detectVocabNameInBox(item.pdfPage, item.box);
-                    // 名稱只來自上傳檔案；偵測不到時先用中性暫名，稍後再以 OCR 補辨識
-                    const finalName = detectedName || `詞彙_${i + 1}`;
-                    const nameSource = detectedName ? 'pdf' : 'none';
-                    if (detectedName) matchedFromPdfCount++;
+                let globalIdx = 0;
+                for (const pageNum of uniquePages) {
+                    const pageRefs = validVocabs.filter(v => v.pdfPage === pageNum);
+                    const unitNum = pageRefs.length > 0 ? pageRefs[0].unit : 0;
+                    const detectedBlocks = detectPrecisePageVocabs(pageNum, pageRefs);
 
-                    progressDetail.textContent = `正在裁切詞彙：「${finalName}」...`;
-                    const dataUrl = cropFromPage(item.pdfPage, item.box);
+                    for (let bIdx = 0; bIdx < detectedBlocks.length; bIdx++) {
+                        globalIdx++;
+                        const block = detectedBlocks[bIdx];
+                        const refMeta = pageRefs[bIdx];
+                        const itemId = refMeta ? refMeta.id : `P${pageNum}_${String(bIdx + 1).padStart(2, '0')}`;
+                        const finalName = block.name || `詞彙_${globalIdx}`;
+                        const nameSource = block.name ? 'pdf' : 'none';
+                        if (block.name) matchedFromPdfCount++;
 
-                    croppedItems.push({
-                        ...item,
-                        name: finalName,
-                        defaultName: finalName,
-                        defaultBox: [...item.box],
-                        box: [...item.box],
-                        dataUrl: dataUrl,
-                        enabled: true,
-                        nameSource: nameSource
-                    });
+                        progressDetail.textContent = `正在精準裁切詞彙：「${finalName}」...`;
+                        const dataUrl = cropFromPage(pageNum, block.box);
+
+                        croppedItems.push({
+                            id: itemId,
+                            unit: unitNum,
+                            pdfPage: pageNum,
+                            name: finalName,
+                            defaultName: finalName,
+                            defaultBox: [...block.box],
+                            box: [...block.box],
+                            dataUrl: dataUrl,
+                            enabled: true,
+                            nameSource: nameSource
+                        });
+                    }
 
                     currentStep++;
                     updateProgress(currentStep, totalSteps);
@@ -768,16 +1026,16 @@
                     updateValidCount();
                     renderGallery();
 
-                    if (validVocabs.length === 0) {
+                    if (croppedItems.length === 0) {
                         extractSummary.textContent = `共 ${pdfDoc.numPages} 頁（可使用右側「新增詞彙框」）`;
                         showStatusBanner('info', `已載入「${file.name}」（共 ${pdfDoc.numPages} 頁）。可使用工具列右側「頁碼 + 新增詞彙框」自由框選圖片並自動讀取框內詞彙名稱。`);
                     } else if (totalTextItemsFound === 0) {
-                        extractSummary.textContent = `純掃描圖片 PDF（已載入 ${croppedItems.length} 組預設名稱）`;
-                        showStatusBanner('info', `「${file.name}」為純掃描圖片 PDF（無內嵌文字層），正在自動以 OCR 辨識圖片上的詞彙名稱...`);
+                        extractSummary.textContent = `純掃描圖片 PDF（已偵測 ${croppedItems.length} 個詞彙區塊）`;
+                        showStatusBanner('info', `「${file.name}」為純掃描圖片 PDF（無內嵌文字層），正在自動以 OCR 辨識圖片上的詞彙名稱作為檔名...`);
                         runOcrRecognition(true);
                     } else {
-                        extractSummary.textContent = `已自動從 PDF 圖片區塊擷取 ${matchedFromPdfCount} / ${croppedItems.length} 個詞彙名稱`;
-                        showStatusBanner('success', `已完成「${file.name}」裁切！已自動依據各裁切框內的文字同步更新 ${matchedFromPdfCount} 個詞彙名稱。`);
+                        extractSummary.textContent = `已精準裁切 ${croppedItems.length} 張詞彙圖並擷取 ${matchedFromPdfCount} 個文字檔名`;
+                        showStatusBanner('success', `已完成「${file.name}」精準裁切！已自動依據各裁切圖片內的文字設定 ${matchedFromPdfCount} 個詞彙名稱與下載檔名。`);
                         if (matchedFromPdfCount < croppedItems.length) runOcrRecognition(true);
                     }
                 }, 300);
@@ -787,6 +1045,25 @@
                 progressDetail.textContent = `發生錯誤：${err.message}。請確認您上傳的是正確的 PDF 檔案。`;
             }
         }
+
+        // 切換「保留原書詞彙標題區塊」時，立即依文字層重新計算裁切框
+        includeLabelCheckbox.addEventListener('change', () => {
+            if (croppedItems.length === 0) return;
+            croppedItems.forEach(item => {
+                const canvas = pageCanvases[item.pdfPage];
+                const items = pageTextItems[item.pdfPage] || [];
+                if (!canvas) return;
+                const [rx, ry, rw, rh] = item.defaultBox;
+                const titleTok = items.find(it =>
+                    it.cx >= rx - 0.01 && it.cx <= rx + rw + 0.01 &&
+                    it.cy >= ry - 0.01 && it.cy <= ry + rh * 0.35
+                ) || null;
+                const updatedBox = refineBoxByPixelContent(canvas, item.defaultBox, titleTok);
+                item.box = updatedBox;
+                item.dataUrl = cropFromPage(item.pdfPage, updatedBox);
+            });
+            renderGallery();
+        });
 
         // 動態更新單元篩選下拉選單（顯示各單元目前剩餘張數）
         function rebuildUnitFilterOptions() {
@@ -832,6 +1109,7 @@
             try {
                 worker = await Tesseract.createWorker('chi_tra+eng');
                 let updatedCount = 0;
+                const invalidIndices = [];
 
                 for (let i = 0; i < croppedItems.length; i++) {
                     const item = croppedItems[i];
@@ -851,6 +1129,12 @@
                         .replace(/\s+/g, '')
                         .trim();
 
+                    // 若 OCR 辨識出頁首「手語詞彙」或側邊「單元N」非詞彙標題，標記為無效卡片並自動移除
+                    if (/^(手語詞彙|手語生詞|單元[0-9０-９一二三四五六七八九十]*|第.+冊|第.+單元)$/.test(cleaned)) {
+                        invalidIndices.push(i);
+                        continue;
+                    }
+
                     if (cleaned && cleaned.length >= 1 && cleaned.length <= 16 && !/^[0-9０-９]+$/.test(cleaned)) {
                         item.name = cleaned;
                         item.defaultName = cleaned;
@@ -859,6 +1143,13 @@
                     }
                 }
 
+                // 移除 OCR 確認為頁首橫幅或單元標籤的雜訊項目
+                for (let idx = invalidIndices.length - 1; idx >= 0; idx--) {
+                    croppedItems.splice(invalidIndices[idx], 1);
+                }
+
+                rebuildUnitFilterOptions();
+                updateValidCount();
                 renderGallery();
                 extractSummary.textContent = `OCR 已辨識更新 ${updatedCount} 個詞彙名稱`;
                 showStatusBanner('success', `OCR 辨識完成！已依據圖片上的文字自動更新 ${updatedCount} 個詞彙名稱（您仍可隨時點擊個別名稱微調）。`);
@@ -921,11 +1212,11 @@
             tCtx.fillRect(0, 0, sw, sh);
             tCtx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
 
-            return trimCanvasWhitespace(tempCanvas, 20);
+            return trimCanvasWhitespace(tempCanvas, 12);
         }
 
         // 智慧白邊修剪演算法，讓每張詞彙圖構圖緊湊美觀
-        function trimCanvasWhitespace(canvas, padding = 20) {
+        function trimCanvasWhitespace(canvas, padding = 12) {
             const ctx = canvas.getContext('2d');
             const w = canvas.width;
             const h = canvas.height;
@@ -1025,7 +1316,7 @@
 
                 const nameButton = document.createElement('button');
                 nameButton.type = 'button';
-                nameButton.title = `${item.name}（點擊可直接修改詞彙名稱）`;
+                nameButton.title = `${item.name}（檔名：${buildImageFilename(item)}，點擊可直接修改詞彙名稱）`;
                 nameButton.className = 'group/name flex items-center space-x-1 text-left font-bold text-slate-800 hover:text-blue-600 text-sm truncate max-w-full rounded px-1 py-0.5 -mx-1 hover:bg-blue-50/70 transition';
 
                 const nameSpan = document.createElement('span');
@@ -1071,7 +1362,7 @@
                 if (dupList) {
                     const dupBadge = document.createElement('span');
                     dupBadge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0';
-                    dupBadge.title = `與其他 ${dupList.length - 1} 個詞彙名稱相同：` + dupList.filter(i => i !== item).map(i => `${i.id}（P.${i.pdfPage}）`).join('、');
+                    dupBadge.title = `與其他 ${dupList.length - 1} 個詞彙名稱相同：` + dupList.filter(i => i !== item).map(i => `${i.name}（P.${i.pdfPage}）`).join('、');
                     dupBadge.textContent = `重複 ×${dupList.length}`;
                     leftWrap.appendChild(dupBadge);
                 }
@@ -1277,14 +1568,13 @@
             downloadZipBtn.disabled = count === 0;
         }
 
-        // 下載單張圖片
+        // 下載單張圖片（直接以裁切圖片內的文字作為檔名）
         function downloadSingle(index) {
             const item = croppedItems[index];
-            const safeName = sanitizeFilename(item.name) || item.defaultName;
-            saveAs(item.dataUrl, `${item.id}_${safeName}.png`);
+            saveAs(item.dataUrl, buildImageFilename(item));
         }
 
-        // 打包下載全部選取的圖片為 ZIP
+        // 打包下載全部選取的圖片為 ZIP（每張圖片直接以裁切圖片內的文字作為檔名）
         downloadZipBtn.addEventListener('click', async () => {
             const enabledItems = croppedItems.filter(i => i.enabled);
             if (enabledItems.length === 0) return;
@@ -1307,13 +1597,15 @@
             try {
                 const zip = new JSZip();
                 const rootFolder = zip.folder(uploadedBaseName + "_詞彙圖庫");
+                const folderUsedNames = {};
 
                 enabledItems.forEach(item => {
                     const folderName = item.unit === 0 ? "自訂新增詞彙" : `第${item.unit}單元`;
                     const unitFolder = rootFolder.folder(folderName);
-                    const safeName = sanitizeFilename(item.name) || item.defaultName;
+                    if (!folderUsedNames[folderName]) folderUsedNames[folderName] = new Set();
+                    const filename = buildImageFilename(item, folderUsedNames[folderName]);
                     const base64Data = item.dataUrl.split(',')[1];
-                    unitFolder.file(`${item.id}_${safeName}.png`, base64Data, { base64: true });
+                    unitFolder.file(filename, base64Data, { base64: true });
                 });
 
                 const content = await zip.generateAsync({ type: "blob" });
@@ -1372,7 +1664,6 @@
 
         function updateModalNamePreview() {
             const pageNum = getActivePageNum();
-            const itemId = getActiveItemId();
             const rawName = modalVocabNameInput.value.trim();
             const fallbackName = isCreatingNewItem
                 ? `自訂詞彙_${customItemCounter}`
@@ -1383,7 +1674,7 @@
             document.getElementById('modal-title').textContent = isCreatingNewItem
                 ? `新增詞彙裁切框 - 「${displayName}」 (第 ${pageNum} 頁)`
                 : `微調裁切與名稱 - 「${displayName}」 (第 ${pageNum} 頁)`;
-            modalFilenamePreview.textContent = `${itemId}_${safeName}.png`;
+            modalFilenamePreview.textContent = `${safeName}.png`;
         }
 
         modalVocabNameInput.addEventListener('input', updateModalNamePreview);
