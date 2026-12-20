@@ -90,6 +90,10 @@
             </div>
             
             <div class="flex items-center space-x-2 sm:space-x-3 shrink-0">
+                <select id="crop-mode-select" title="教育部教材模式：照原版面座標裁切；通用模式：掃描全部頁面，適用其他教材" class="bg-white border border-slate-300 rounded-lg text-xs sm:text-sm px-2 py-2 font-medium text-slate-700">
+                    <option value="moe" selected>教育部教材模式</option>
+                    <option value="generic">通用模式（其他教材）</option>
+                </select>
                 <label class="cursor-pointer bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm transition flex items-center space-x-1.5 border border-blue-200">
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
                     <span>選擇 PDF</span>
@@ -115,7 +119,7 @@
             <h2 class="text-xl font-bold text-slate-800 mb-2">請上傳手語教材 PDF</h2>
             <p class="text-slate-500 text-sm mb-6 leading-relaxed">
                 詞彙名稱一律以您上傳的檔案為準：優先讀取 PDF 內嵌文字，若為掃描版則自動以 OCR 辨識裁切區的文字，不會套用任何內建教材的詞彙名稱。<br>
-                支援滑鼠／觸控拖曳九宮格微調框、就地修改詞彙名稱與單張刪除復原，全程於瀏覽器本機處理。
+                支援滑鼠／觸控拖曳九宮格微調框、就地修改詞彙名稱與單張刪除復原，全程於瀏覽器本機處理。<br>非教育部教材請先在上方選擇「通用模式」，會掃描全部頁面自動偵測詞彙卡片。
             </p>
             <label class="cursor-pointer inline-flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white font-medium px-6 py-3 rounded-xl shadow-md transition">
                 <span>選擇 PDF 檔案開始自動裁切</span>
@@ -650,6 +654,124 @@
         }
 
         // 精準偵測單頁中的手語詞彙區塊（自動排除頁首「手語詞彙」橫幅、側邊直書「單元N」色塊與頁眉文字，只保留真正的手語詞彙圖卡）
+
+        // ===== 通用模式（非教育部教材）：不用內建座標表，掃描全部頁面 =====
+        // 有文字層：找短標題並以標題位置切欄；掃描版：以白色間隔切分圖文區塊，名稱交給 OCR。
+        function detectGenericPageVocabs(pageNum) {
+            const textItems = pageTextItems[pageNum] || [];
+            const canvas = pageCanvases[pageNum];
+            if (!canvas) return [];
+            if (textItems.length > 0) {
+                const sorted = [...textItems].sort((a, b) => {
+                    if (Math.abs(a.cy - b.cy) > 0.014) return a.cy - b.cy;
+                    return a.cx - b.cx;
+                });
+                const tokens = [];
+                for (const item of sorted) {
+                    const last = tokens[tokens.length - 1];
+                    if (last && Math.abs(item.cy - last.cy) <= 0.014 && (item.x0 - last.x1) <= 0.065) {
+                        last.str += item.str;
+                        last.x0 = Math.min(last.x0, item.x0);
+                        last.y0 = Math.min(last.y0, item.y0);
+                        last.x1 = Math.max(last.x1, item.x1);
+                        last.y1 = Math.max(last.y1, item.y1);
+                        last.cx = (last.x0 + last.x1) * 0.5;
+                        last.cy = (last.y0 + last.y1) * 0.5;
+                    } else {
+                        tokens.push({ ...item });
+                    }
+                }
+                const titleCandidates = tokens.filter(t => {
+                    if (t.cy < 0.03 || t.cy > 0.96) return false;
+                    const cleaned = t.str.replace(/^[0-9０-９]+[、.．)\s]+/, '').replace(/[【】\[\]]/g, '').replace(/\s+/g, '').trim();
+                    if (!cleaned || cleaned.length > 12) return false;
+                    if (/^[0-9０-９\-—]+$/.test(cleaned)) return false;
+                    if (/[。！？；：]/.test(cleaned)) return false;
+                    if (/^(第[一二三四五六七八九十0-9０-９]+(單元|冊|課|章)|單元|目錄|索引)/.test(cleaned)) return false;
+                    if (cleaned.length >= 6 && /(手心|手指|右手|左手|雙手|掌心|向前|向後|向內|向外|微彎|擺動|重疊|點一下)/.test(cleaned)) return false;
+                    return true;
+                });
+                if (titleCandidates.length > 0) {
+                    const rows = [];
+                    for (const cand of titleCandidates) {
+                        const row = rows.find(r => Math.abs(r.avgY - cand.cy) <= 0.035);
+                        if (row) { row.items.push(cand); row.avgY = row.items.reduce((sum, x) => sum + x.cy, 0) / row.items.length; }
+                        else rows.push({ avgY: cand.cy, items: [cand] });
+                    }
+                    rows.sort((a, b) => a.avgY - b.avgY);
+                    rows.forEach(r => r.items.sort((a, b) => a.cx - b.cx));
+                    const results = [];
+                    for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+                        const row = rows[rIdx];
+                        const nextRowTop = (rIdx + 1 < rows.length)
+                            ? Math.max(row.avgY + 0.06, rows[rIdx + 1].items.reduce((m, it) => Math.min(m, it.y0), 1) - 0.012)
+                            : 0.98;
+                        const cols = row.items.length;
+                        for (let cIdx = 0; cIdx < cols; cIdx++) {
+                            const titleTok = row.items[cIdx];
+                            const cleanName = titleTok.str.replace(/^[0-9０-９]+[、.．)\s]+/, '').replace(/[【】\[\]]/g, '').replace(/\s+/g, '').trim();
+                            const leftBound = (cIdx === 0) ? 0.015 : Math.max(0.015, (row.items[cIdx - 1].x1 + titleTok.x0) * 0.5 - 0.01);
+                            const rightBound = (cIdx === cols - 1) ? 0.985 : Math.min(0.985, (titleTok.x1 + row.items[cIdx + 1].x0) * 0.5 + 0.01);
+                            const rawTop = Math.max(0.01, titleTok.y0 - 0.015);
+                            const rawBottom = Math.min(0.99, nextRowTop);
+                            const roughBox = [leftBound, rawTop, Math.max(0.08, rightBound - leftBound), Math.max(0.08, rawBottom - rawTop)];
+                            const refinedBox = refineBoxByPixelContent(canvas, roughBox, titleTok);
+                            if (refinedBox[3] < 0.07 || refinedBox[2] < 0.09) continue;
+                            results.push({ name: cleanName, box: refinedBox, nameSource: 'pdf' });
+                        }
+                    }
+                    if (results.length > 0) return results;
+                }
+            }
+            return detectBlocksByWhitespace(canvas);
+        }
+
+        // 掃描版通用偵測：以整列/整欄的白色間隔切分圖文區塊
+        function detectBlocksByWhitespace(canvas) {
+            const W = canvas.width, H = canvas.height;
+            const ctx = canvas.getContext('2d');
+            const data = ctx.getImageData(0, 0, W, H).data;
+            const step = 4;
+            const gw = Math.ceil(W / step), gh = Math.ceil(H / step);
+            const grid = new Uint8Array(gw * gh);
+            for (let gy = 0; gy < gh; gy++) {
+                for (let gx = 0; gx < gw; gx++) {
+                    const idx = ((gy * step) * W + gx * step) * 4;
+                    if (data[idx] < 242 || data[idx + 1] < 242 || data[idx + 2] < 242) grid[gy * gw + gx] = 1;
+                }
+            }
+            function bands(occ, total, minGap, minSize) {
+                const out = [];
+                let start = -1, gap = 0;
+                for (let i = 0; i < total; i++) {
+                    if (occ[i] > 0) { if (start < 0) start = i; gap = 0; }
+                    else if (start >= 0) {
+                        gap++;
+                        if (gap >= minGap) { if (i - gap - start >= minSize) out.push([start, i - gap]); start = -1; gap = 0; }
+                    }
+                }
+                if (start >= 0 && total - start >= minSize) out.push([start, total]);
+                return out;
+            }
+            const rowOcc = new Array(gh).fill(0);
+            for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) if (grid[gy * gw + gx]) rowOcc[gy]++;
+            const rowBands = bands(rowOcc, gh, Math.max(3, Math.round(gh * 0.015)), Math.round(gh * 0.05));
+            const results = [];
+            for (const [ry0, ry1] of rowBands) {
+                const colOcc = new Array(gw).fill(0);
+                for (let gy = ry0; gy < ry1; gy++) for (let gx = 0; gx < gw; gx++) if (grid[gy * gw + gx]) colOcc[gx]++;
+                const colBands = bands(colOcc, gw, Math.max(3, Math.round(gw * 0.015)), Math.round(gw * 0.08));
+                for (const [cx0, cx1] of colBands) {
+                    const rough = [cx0 / gw, ry0 / gh, (cx1 - cx0) / gw, (ry1 - ry0) / gh];
+                    const refined = refineBoxByPixelContent(canvas, rough, null);
+                    if (refined[3] < 0.06 || refined[2] < 0.09) continue;
+                    if (refined[2] > 0.97 && refined[3] > 0.9) continue; // 整頁一塊多半是封面/目錄，跳過
+                    results.push({ name: '', box: refined, nameSource: 'none' });
+                }
+            }
+            return results;
+        }
+
         function detectPrecisePageVocabs(pageNum, fallbackRefs) {
             const textItems = pageTextItems[pageNum] || [];
             const canvas = pageCanvases[pageNum];
@@ -955,9 +1077,15 @@
                     addPageSelect.appendChild(opt);
                 }
 
+                // 裁切模式：moe = 教育部教材（原功能不變）；generic = 通用模式掃描全部頁面
+                const cropModeSelect = document.getElementById('crop-mode-select');
+                const genericMode = cropModeSelect && cropModeSelect.value === 'generic';
+
                 // 篩選出在目前 PDF 總頁數範圍內的參考詞彙頁碼
-                const validVocabs = VOCAB_DATABASE.filter(v => v.pdfPage <= pdfDoc.numPages);
-                const uniquePages = [...new Set(validVocabs.map(v => v.pdfPage))];
+                const validVocabs = genericMode ? [] : VOCAB_DATABASE.filter(v => v.pdfPage <= pdfDoc.numPages);
+                const uniquePages = genericMode
+                    ? Array.from({ length: pdfDoc.numPages }, (_, i) => i + 1)
+                    : [...new Set(validVocabs.map(v => v.pdfPage))];
 
                 // 若上傳的 PDF 頁數較少（例如單單元抽印本），則掃描全部頁面以自動偵測詞彙圖文
                 if (uniquePages.length === 0 && pdfDoc.numPages >= 1) {
@@ -986,7 +1114,9 @@
                 for (const pageNum of uniquePages) {
                     const pageRefs = validVocabs.filter(v => v.pdfPage === pageNum);
                     const unitNum = pageRefs.length > 0 ? pageRefs[0].unit : 0;
-                    const detectedBlocks = detectPrecisePageVocabs(pageNum, pageRefs);
+                    const detectedBlocks = genericMode
+                        ? detectGenericPageVocabs(pageNum)
+                        : detectPrecisePageVocabs(pageNum, pageRefs);
 
                     for (let bIdx = 0; bIdx < detectedBlocks.length; bIdx++) {
                         globalIdx++;
