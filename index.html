@@ -2043,6 +2043,7 @@
 
         // 滑鼠按下事件（支援控制點縮放、紅框內部平移、空白處重新拉框）
         modalCropStage.addEventListener('mousedown', (e) => {
+            if (window._cropShape && window._cropShape !== 'rect') return;
             if (e.button !== 0) return;
             e.preventDefault();
             const targetAction = e.target.dataset ? e.target.dataset.action : null;
@@ -2061,6 +2062,7 @@
 
         // 觸控螢幕支援（手機／平板觸控拖曳微調框）
         modalCropStage.addEventListener('touchstart', (e) => {
+            if (window._cropShape && window._cropShape !== 'rect') return;
             if (e.touches.length !== 1) return;
             e.preventDefault();
             const touch = e.touches[0];
