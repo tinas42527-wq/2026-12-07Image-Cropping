@@ -2265,6 +2265,7 @@
 
             updateModalUI();
             croppedItems[currentEditingIndex].box = newBox;
+            croppedItems[currentEditingIndex].unit = Number(document.getElementById('modal-vocab-unit').value) || 0;
             croppedItems[currentEditingIndex].dataUrl = modalPreviewImg.src;
             croppedItems[currentEditingIndex].eraseAreas = JSON.parse(JSON.stringify(window._eraseAreas || []));
             closeCropModal();
