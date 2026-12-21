@@ -249,7 +249,7 @@
                         </select>
                         <span id="drag-mode-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">就緒</span>
                     </div>
-                    <div id="polygon-hint" style="display:none;font-size:.75rem;color:#7c3aed;margin-bottom:.4rem;">多邊形模式：按住滑鼠／手指在紅框內沿著形狀邊緣拖曳畫一圈，放開就完成；也可以點角 <button id="polygon-undo" type="button" style="text-decoration:underline;">退回一點</button> <button id="polygon-clear" type="button" style="text-decoration:underline;">清除重畫</button></div>
+                    <div id="polygon-hint" style="display:none;font-size:.75rem;color:#7c3aed;margin-bottom:.4rem;">多邊形模式：按住滑鼠／手指在紅框內沿著形狀邊緣拖曳畫一圈，放開就完成；也可以點角 <button id="erase-delete-btn" type="button" style="background:#7c3aed;color:#fff;padding:.2rem .7rem;border-radius:.5rem;">刪除框內內容（空白鍵）</button> <button id="polygon-undo" type="button" style="text-decoration:underline;">退回一點</button> <button id="polygon-clear" type="button" style="text-decoration:underline;">清除重畫</button></div>
                     <div id="modal-crop-stage" class="relative max-h-[54vh] border border-slate-300 shadow-inner cursor-crosshair bg-slate-100">
                         <canvas id="modal-page-canvas" class="max-h-[54vh] w-auto block pointer-events-none"></canvas>
                         <!-- 可拖曳與縮放的紅色裁切框（內含 3×3 九宮格輔助線） -->
@@ -2153,10 +2153,15 @@
             if (!polyMoved) window._polyPoints.push(polyPt(e));
             drawPolygon(); updateModalUI(true);
         });
+        function doEraseDelete() {
+            if (!window._eraseRect) { alert('請先拖曳框出要刪除的範圍'); return; }
+            window._eraseAreas.push([...window._eraseRect]); window._eraseRect = null; window._polyPoints = []; drawPolygon(); updateModalUI(true);
+        }
+        document.getElementById('erase-delete-btn').addEventListener('click', doEraseDelete);
         document.addEventListener('keydown', e => {
             if (e.code !== 'Space' || window._cropShape !== 'erase' || !window._eraseRect) return;
-            e.preventDefault();
-            window._eraseAreas.push([...window._eraseRect]); window._eraseRect = null; window._polyPoints = []; drawPolygon(); updateModalUI(true);
+            if (['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+            e.preventDefault(); doEraseDelete();
         });
         document.getElementById('polygon-undo').addEventListener('click', () => { window._polyPoints.pop(); drawPolygon(); updateModalUI(true); });
 
