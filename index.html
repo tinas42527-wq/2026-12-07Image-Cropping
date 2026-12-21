@@ -1359,7 +1359,7 @@
             tCtx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
             if (window._eraseAreas && window._eraseAreas.length) {
                 tCtx.fillStyle = '#FFFFFF';
-                window._eraseAreas.forEach(area => { if (area.length < 3) return; tCtx.beginPath(); area.forEach((pt,i)=>{ const X=(pt.x/100-rx)/rw*sw, Y=(pt.y/100-ry)/rh*sh; i?tCtx.lineTo(X,Y):tCtx.moveTo(X,Y); }); tCtx.closePath(); tCtx.fill(); });
+                window._eraseAreas.forEach(area => { if (area.length < 3 || area.page !== pageNum) return; tCtx.beginPath(); area.forEach((pt,i)=>{ const X=(pt.x/100-rx)/rw*sw, Y=(pt.y/100-ry)/rh*sh; i?tCtx.lineTo(X,Y):tCtx.moveTo(X,Y); }); tCtx.closePath(); tCtx.fill(); });
             }
 
             return trimCanvasWhitespace(tempCanvas, 12);
@@ -2140,7 +2140,7 @@
             const box = document.getElementById('modal-crop-box');
             const pts = window._polyPoints.map(pt => `${pt.x/100*box.offsetWidth},${pt.y/100*box.offsetHeight}`).join(' ');
             document.getElementById('polygon-shape').setAttribute('points', pts);
-            document.getElementById('erase-areas-g').innerHTML = (window._eraseAreas||[]).map(area =>
+            document.getElementById('erase-areas-g').innerHTML = (window._eraseAreas||[]).filter(area => area.page === getActivePageNum()).map(area =>
                 `<polygon points="${area.map(pt => `${(pt.x-currentBoxPct.x)/currentBoxPct.w*box.offsetWidth},${(pt.y-currentBoxPct.y)/currentBoxPct.h*box.offsetHeight}`).join(' ')}" fill="#ffffff"/>`).join('');
         }
         const polyBox = document.getElementById('modal-crop-box');
@@ -2162,7 +2162,7 @@
         });
         function doEraseDelete() {
             if (!window._eraseRect) { alert('請先拖曳框出要刪除的範圍'); return; }
-            window._eraseAreas.push(window._eraseRect.map(pt => ({ x: currentBoxPct.x + pt.x/100*currentBoxPct.w, y: currentBoxPct.y + pt.y/100*currentBoxPct.h }))); window._eraseRect = null; window._polyPoints = []; drawPolygon(); updateModalUI(true);
+            const _area = window._eraseRect.map(pt => ({ x: currentBoxPct.x + pt.x/100*currentBoxPct.w, y: currentBoxPct.y + pt.y/100*currentBoxPct.h })); _area.page = getActivePageNum(); window._eraseAreas.push(_area); window._eraseRect = null; window._polyPoints = []; drawPolygon(); updateModalUI(true);
         }
         document.getElementById('erase-delete-btn').addEventListener('click', doEraseDelete);
         document.addEventListener('keydown', e => {
