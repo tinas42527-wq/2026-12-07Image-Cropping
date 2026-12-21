@@ -1854,6 +1854,7 @@
 
         // 打開微調視窗（編輯既有項目）
         function openCropModal(index) {
+            window._eraseAreas = []; window._polyPoints = [];
             isCreatingNewItem = false;
             currentEditingIndex = index;
             const item = croppedItems[index];
