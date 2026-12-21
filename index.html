@@ -248,7 +248,7 @@
                         </select>
                         <span id="drag-mode-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">就緒</span>
                     </div>
-                    <div id="polygon-hint" style="display:none;font-size:.75rem;color:#7c3aed;margin-bottom:.4rem;">多邊形模式：在紅框內依序點出形狀的角（至少3點），點「清除重畫」重新開始 <button id="polygon-clear" type="button" style="text-decoration:underline;">清除重畫</button></div>
+                    <div id="polygon-hint" style="display:none;font-size:.75rem;color:#7c3aed;margin-bottom:.4rem;">多邊形模式：按住滑鼠／手指在紅框內沿著形狀邊緣拖曳畫一圈，放開就完成；也可以點角 <button id="polygon-undo" type="button" style="text-decoration:underline;">退回一點</button> <button id="polygon-clear" type="button" style="text-decoration:underline;">清除重畫</button></div>
                     <div id="modal-crop-stage" class="relative max-h-[54vh] border border-slate-300 shadow-inner cursor-crosshair bg-slate-100">
                         <canvas id="modal-page-canvas" class="max-h-[54vh] w-auto block pointer-events-none"></canvas>
                         <!-- 可拖曳與縮放的紅色裁切框（內含 3×3 九宮格輔助線） -->
@@ -2123,12 +2123,22 @@
             const pts = window._polyPoints.map(pt => `${pt.x/100*box.offsetWidth},${pt.y/100*box.offsetHeight}`).join(' ');
             document.getElementById('polygon-shape').setAttribute('points', pts);
         }
-        document.getElementById('modal-crop-box').addEventListener('click', e => {
-            if (window._cropShape !== 'polygon') return;
-            const r = e.currentTarget.getBoundingClientRect();
-            window._polyPoints.push({ x: (e.clientX-r.left)/r.width*100, y: (e.clientY-r.top)/r.height*100 });
+        const polyBox = document.getElementById('modal-crop-box');
+        let polyDrawing = false, polyMoved = false;
+        function polyPt(e) { const r = polyBox.getBoundingClientRect(); return { x: Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100)), y: Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100)) }; }
+        polyBox.addEventListener('pointerdown', e => { if (window._cropShape !== 'polygon') return; polyDrawing = true; polyMoved = false; window._polyStart = polyPt(e); });
+        polyBox.addEventListener('pointermove', e => {
+            if (!polyDrawing || window._cropShape !== 'polygon') return;
+            const pt = polyPt(e);
+            if (!polyMoved && Math.hypot(pt.x-window._polyStart.x, pt.y-window._polyStart.y) > 2) { polyMoved = true; window._polyPoints = [window._polyStart]; }
+            if (polyMoved) { const last = window._polyPoints[window._polyPoints.length-1]; if (Math.hypot(pt.x-last.x, pt.y-last.y) > 1.5) { window._polyPoints.push(pt); drawPolygon(); } }
+        });
+        polyBox.addEventListener('pointerup', e => {
+            if (!polyDrawing || window._cropShape !== 'polygon') return; polyDrawing = false;
+            if (!polyMoved) window._polyPoints.push(polyPt(e));
             drawPolygon(); updateModalUI(true);
         });
+        document.getElementById('polygon-undo').addEventListener('click', () => { window._polyPoints.pop(); drawPolygon(); updateModalUI(true); });
 
         // 套用變更（支援更新既有詞彙或儲存新增的詞彙框）
         document.getElementById('save-crop').addEventListener('click', () => {
