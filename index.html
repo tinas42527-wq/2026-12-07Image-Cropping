@@ -2149,7 +2149,7 @@
             window._cropShape = e.target.value;
             window._eraseRect = null; window._polyPoints = []; if (typeof drawPolygon === 'function') drawPolygon();
             document.getElementById('polygon-hint').style.display = (window._cropShape === 'polygon' || window._cropShape === 'erase') ? 'block' : 'none';
-            document.getElementById('polygon-hint').firstChild.textContent = window._cropShape === 'erase' ? '框選刪除：拖曳框出要刪除的範圍，按空白鍵刪除框內內容 ' : '多邊形模式：按住滑鼠／手指在紅框內沿著形狀邊緣拖曳畫一圈，放開就完成；也可以點角 ';
+            document.getElementById('polygon-hint').firstChild.textContent = window._cropShape === 'erase' ? '點字刪除：點一下文字，那一整塊就會消失 ' : '多邊形模式：按住滑鼠／手指在紅框內沿著形狀邊緣拖曳畫一圈，放開就完成；也可以點角 ';
             document.getElementById('modal-crop-box').style.borderRadius = window._cropShape === 'ellipse' ? '50%' : '0';
             const _box = document.getElementById('modal-crop-box');
             document.getElementById('modal-grid-overlay').style.display = window._cropShape === 'erase' ? 'none' : '';
@@ -2168,7 +2168,13 @@
         const polyBox = document.getElementById('modal-crop-box');
         let polyDrawing = false, polyMoved = false;
         function polyPt(e) { const r = polyBox.getBoundingClientRect(); return { x: Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100)), y: Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100)) }; }
-        polyBox.addEventListener('pointerdown', e => { if (window._cropShape === 'erase') { polyDrawing = true; window._eraseStart = polyPt(e); window._eraseRect = null; return; } if (window._cropShape !== 'polygon') return; polyDrawing = true; polyMoved = false; window._polyStart = polyPt(e); });
+        polyBox.addEventListener('pointerdown', e => { if (window._cropShape === 'erase') {
+                const pt = polyPt(e);
+                const pageX = currentBoxPct.x + pt.x/100*currentBoxPct.w, pageY = currentBoxPct.y + pt.y/100*currentBoxPct.h;
+                const area = floodArea(getActivePageNum(), pageX, pageY);
+                if (area) { area.page = getActivePageNum(); window._eraseAreas.push(area); drawPolygon(); updateModalUI(); }
+                return;
+            } if (window._cropShape !== 'polygon') return; polyDrawing = true; polyMoved = false; window._polyStart = polyPt(e); });
         polyBox.addEventListener('pointermove', e => {
             if (polyDrawing && window._cropShape === 'erase') { const pt = polyPt(e), st = window._eraseStart; window._eraseRect = [{x:st.x,y:st.y},{x:pt.x,y:st.y},{x:pt.x,y:pt.y},{x:st.x,y:pt.y}]; window._polyPoints = window._eraseRect; drawPolygon(); return; }
             if (!polyDrawing || window._cropShape !== 'polygon') return;
@@ -2182,6 +2188,28 @@
             if (!polyMoved) window._polyPoints.push(polyPt(e));
             drawPolygon(); updateModalUI(true);
         });
+        function floodArea(pageNum, pageXPct, pageYPct) {
+            const src = pageCanvases[pageNum]; if (!src) return null;
+            const W = src.width, H = src.height;
+            const data = src.getContext('2d').getImageData(0,0,W,H).data;
+            const sx = Math.floor(pageXPct/100*W), sy = Math.floor(pageYPct/100*H);
+            const isInk = (x,y) => { const i=(y*W+x)*4; return data[i]<200 || data[i+1]<200 || data[i+2]<200; };
+            if (!isInk(sx,sy)) { alert('請點在文字筆畫上'); return null; }
+            const seen = new Uint8Array(W*H); const stack=[[sx,sy]]; seen[sy*W+sx]=1;
+            let minX=sx,maxX=sx,minY=sy,maxY=sy,count=0;
+            while (stack.length && count < 200000) {
+                const [x,y] = stack.pop(); count++;
+                if (x<minX)minX=x; if (x>maxX)maxX=x; if (y<minY)minY=y; if (y>maxY)maxY=y;
+                for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]) {
+                    const nx=x+dx, ny=y+dy;
+                    if (nx<0||ny<0||nx>=W||ny>=H||seen[ny*W+nx]) continue;
+                    if (Math.abs(nx-sx)>W*0.25 || Math.abs(ny-sy)>H*0.15) continue;
+                    if (isInk(nx,ny)) { seen[ny*W+nx]=1; stack.push([nx,ny]); }
+                }
+            }
+            const pad = 6;
+            return [{x:(minX-pad)/W*100,y:(minY-pad)/H*100},{x:(maxX+pad)/W*100,y:(minY-pad)/H*100},{x:(maxX+pad)/W*100,y:(maxY+pad)/H*100},{x:(minX-pad)/W*100,y:(maxY+pad)/H*100}];
+        }
         function doEraseDelete() {
             if (!window._eraseRect) { alert('請先拖曳框出要刪除的範圍'); return; }
             const _area = window._eraseRect.map(pt => ({ x: currentBoxPct.x + pt.x/100*currentBoxPct.w, y: currentBoxPct.y + pt.y/100*currentBoxPct.h })); _area.page = getActivePageNum(); window._eraseAreas.push(_area); window._eraseRect = null; window._polyPoints = []; drawPolygon(); updateModalUI(true);
