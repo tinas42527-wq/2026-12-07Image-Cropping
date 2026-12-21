@@ -240,13 +240,20 @@
                 <!-- 左側：整頁預覽與可拖曳縮放的九宮格紅框 -->
                 <div class="md:col-span-2 flex flex-col items-center justify-center bg-white p-4 rounded-xl border border-slate-200">
                     <div class="w-full flex items-center justify-between mb-2">
-                        <span class="text-xs font-medium text-slate-500">滑鼠／觸控直接拖曳紅框與控制點調整（內建 3×3 九宮格對齊線）</span>
+                        <span class="text-xs font-medium text-slate-500">拖曳紅框調整範圍</span>
+                        <select id="crop-shape-select" style="font-size:.8rem;padding:.3rem .5rem;border:1px solid #cbd5e1;border-radius:.5rem;">
+                            <option value="rect">⬜ 方形裁剪</option>
+                            <option value="ellipse">⭕ 圓形／橢圓裁剪</option>
+                            <option value="polygon">⬠ 不規則多邊形裁剪</option>
+                        </select>
                         <span id="drag-mode-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">就緒</span>
                     </div>
+                    <div id="polygon-hint" style="display:none;font-size:.75rem;color:#7c3aed;margin-bottom:.4rem;">多邊形模式：在紅框內依序點出形狀的角（至少3點），點「清除重畫」重新開始 <button id="polygon-clear" type="button" style="text-decoration:underline;">清除重畫</button></div>
                     <div id="modal-crop-stage" class="relative max-h-[54vh] border border-slate-300 shadow-inner cursor-crosshair bg-slate-100">
                         <canvas id="modal-page-canvas" class="max-h-[54vh] w-auto block pointer-events-none"></canvas>
                         <!-- 可拖曳與縮放的紅色裁切框（內含 3×3 九宮格輔助線） -->
                         <div id="modal-crop-box" data-action="move" class="absolute border-2 border-red-500 bg-red-500/10 cursor-move shadow-[0_0_0_9999px_rgba(15,23,42,0.32)]">
+                            <svg id="polygon-svg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;"><polygon id="polygon-shape" points="" fill="rgba(167,139,250,.25)" stroke="#7c3aed" stroke-width="2"/></svg>
                             <!-- 九宮格輔助線容器 -->
                             <div id="modal-grid-overlay" class="absolute inset-0 pointer-events-none overflow-hidden">
                                 <!-- 垂直三分線 (33.33% 與 66.67%) -->
@@ -1337,9 +1344,12 @@
             tempCanvas.height = sh;
             const tCtx = tempCanvas.getContext('2d');
             
-            // 填充白底避免透明背景問題
-            tCtx.fillStyle = '#FFFFFF';
-            tCtx.fillRect(0, 0, sw, sh);
+            if (window._cropShape === 'ellipse' || (window._cropShape === 'polygon' && window._polyPoints && window._polyPoints.length >= 3)) {
+                tCtx.beginPath();
+                if (window._cropShape === 'ellipse') tCtx.ellipse(sw/2, sh/2, sw/2, sh/2, 0, 0, Math.PI*2);
+                else { window._polyPoints.forEach((pt,i)=>{ const X=pt.x/100*sw, Y=pt.y/100*sh; i?tCtx.lineTo(X,Y):tCtx.moveTo(X,Y); }); tCtx.closePath(); }
+                tCtx.clip();
+            } else { tCtx.fillStyle = '#FFFFFF'; tCtx.fillRect(0, 0, sw, sh); }
             tCtx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
 
             return trimCanvasWhitespace(tempCanvas, 12);
@@ -2098,6 +2108,26 @@
             if (currentEditingIndex === -1) return;
             modalVocabNameInput.value = croppedItems[currentEditingIndex].defaultName;
             updateModalNamePreview();
+        });
+
+        window._cropShape = 'rect'; window._polyPoints = [];
+        document.getElementById('crop-shape-select').addEventListener('change', e => {
+            window._cropShape = e.target.value;
+            document.getElementById('polygon-hint').style.display = window._cropShape === 'polygon' ? 'block' : 'none';
+            document.getElementById('modal-crop-box').style.borderRadius = window._cropShape === 'ellipse' ? '50%' : '0';
+            updateModalUI(true);
+        });
+        document.getElementById('polygon-clear').addEventListener('click', () => { window._polyPoints = []; drawPolygon(); updateModalUI(true); });
+        function drawPolygon() {
+            const box = document.getElementById('modal-crop-box');
+            const pts = window._polyPoints.map(pt => `${pt.x/100*box.offsetWidth},${pt.y/100*box.offsetHeight}`).join(' ');
+            document.getElementById('polygon-shape').setAttribute('points', pts);
+        }
+        document.getElementById('modal-crop-box').addEventListener('click', e => {
+            if (window._cropShape !== 'polygon') return;
+            const r = e.currentTarget.getBoundingClientRect();
+            window._polyPoints.push({ x: (e.clientX-r.left)/r.width*100, y: (e.clientY-r.top)/r.height*100 });
+            drawPolygon(); updateModalUI(true);
         });
 
         // 套用變更（支援更新既有詞彙或儲存新增的詞彙框）
