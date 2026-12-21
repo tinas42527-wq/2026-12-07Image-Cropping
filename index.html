@@ -254,7 +254,7 @@
                         <canvas id="modal-page-canvas" class="max-h-[54vh] w-auto block pointer-events-none"></canvas>
                         <!-- 可拖曳與縮放的紅色裁切框（內含 3×3 九宮格輔助線） -->
                         <div id="modal-crop-box" data-action="move" class="absolute border-2 border-red-500 bg-red-500/10 cursor-move shadow-[0_0_0_9999px_rgba(15,23,42,0.32)]">
-                            <svg id="polygon-svg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;"><polygon id="polygon-shape" points="" fill="rgba(167,139,250,.25)" stroke="#7c3aed" stroke-width="2"/></svg>
+                            <svg id="polygon-svg" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;"><g id="erase-areas-g"></g><polygon id="polygon-shape" points="" fill="rgba(167,139,250,.25)" stroke="#7c3aed" stroke-width="2"/></svg>
                             <!-- 九宮格輔助線容器 -->
                             <div id="modal-grid-overlay" class="absolute inset-0 pointer-events-none overflow-hidden">
                                 <!-- 垂直三分線 (33.33% 與 66.67%) -->
@@ -2135,6 +2135,8 @@
             const box = document.getElementById('modal-crop-box');
             const pts = window._polyPoints.map(pt => `${pt.x/100*box.offsetWidth},${pt.y/100*box.offsetHeight}`).join(' ');
             document.getElementById('polygon-shape').setAttribute('points', pts);
+            document.getElementById('erase-areas-g').innerHTML = (window._eraseAreas||[]).map(area =>
+                `<polygon points="${area.map(pt => `${pt.x/100*box.offsetWidth},${pt.y/100*box.offsetHeight}`).join(' ')}" fill="#ffffff"/>`).join('');
         }
         const polyBox = document.getElementById('modal-crop-box');
         let polyDrawing = false, polyMoved = false;
