@@ -2115,7 +2115,6 @@
             window._cropShape = e.target.value;
             document.getElementById('polygon-hint').style.display = window._cropShape === 'polygon' ? 'block' : 'none';
             document.getElementById('modal-crop-box').style.borderRadius = window._cropShape === 'ellipse' ? '50%' : '0';
-            document.getElementById('modal-grid-overlay').style.display = window._cropShape === 'rect' ? '' : 'none';
             updateModalUI(true);
         });
         document.getElementById('polygon-clear').addEventListener('click', () => { window._polyPoints = []; drawPolygon(); updateModalUI(true); });
