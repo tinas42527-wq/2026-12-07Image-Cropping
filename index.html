@@ -291,6 +291,11 @@
                             <h4 class="font-bold text-sm text-slate-700">詞彙名稱（影響下載檔名）</h4>
                             <button id="reset-name-btn" type="button" class="text-xs text-slate-500 hover:text-blue-600 underline">還原預設</button>
                         </div>
+                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.85rem;"><span>單元（選填）</span>
+                        <select id="modal-vocab-unit" style="padding:.35rem .6rem;border:1px solid #cbd5e1;border-radius:.5rem;">
+                            <option value="0">未分類</option>
+                            <option value="1">第1單元</option><option value="2">第2單元</option><option value="3">第3單元</option><option value="4">第4單元</option><option value="5">第5單元</option>
+                        </select></div>
                         <input type="text" id="modal-vocab-name" placeholder="請輸入詞彙名稱" class="w-full bg-slate-50 border border-slate-300 text-slate-800 text-sm font-medium rounded-lg focus:ring-blue-500 focus:border-blue-500 px-3 py-2">
                         <div class="flex items-center justify-between gap-2">
                             <p class="text-[11px] text-slate-400 truncate">檔名：<span id="modal-filename-preview" class="font-mono text-slate-600"></span></p>
@@ -2171,7 +2176,7 @@
 
                 croppedItems.push({
                     id: newId,
-                    unit: 0,
+                    unit: Number(document.getElementById('modal-vocab-unit').value) || 0,
                     name: inputName,
                     defaultName: inputName,
                     pdfPage: creatingPageNum,
