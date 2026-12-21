@@ -1141,7 +1141,7 @@
                         if (block.name) matchedFromPdfCount++;
 
                         progressDetail.textContent = `正在精準裁切詞彙：「${finalName}」...`;
-                        const dataUrl = cropFromPage(pageNum, block.box);
+                        const dataUrl = cropFromPage(pageNum, block.box, { shape: 'rect', eraseAreas: [] });
 
                         croppedItems.push({
                             id: itemId,
@@ -1203,7 +1203,7 @@
                 ) || null;
                 const updatedBox = refineBoxByPixelContent(canvas, item.defaultBox, titleTok);
                 item.box = updatedBox;
-                item.dataUrl = cropFromPage(item.pdfPage, updatedBox);
+                item.dataUrl = cropFromPage(item.pdfPage, updatedBox, { shape: 'rect', eraseAreas: item.eraseAreas || [] });
             });
             renderGallery();
         });
@@ -1335,7 +1335,10 @@
         }
 
         // 執行單張裁切並自動去除多餘純白邊框 (Smart Trim)
-        function cropFromPage(pageNum, box) {
+        function cropFromPage(pageNum, box, opts) {
+            const _shape = opts ? (opts.shape || 'rect') : window._cropShape;
+            const _poly = opts ? (opts.polyPoints || []) : window._polyPoints;
+            const _erase = opts ? (opts.eraseAreas || []) : window._eraseAreas;
             const sourceCanvas = pageCanvases[pageNum];
             if (!sourceCanvas) return '';
 
@@ -1350,16 +1353,16 @@
             tempCanvas.height = sh;
             const tCtx = tempCanvas.getContext('2d');
             
-            if (window._cropShape === 'ellipse' || (window._cropShape === 'polygon' && window._polyPoints && window._polyPoints.length >= 3)) {
+            if (_shape === 'ellipse' || (_shape === 'polygon' && _poly && _poly.length >= 3)) {
                 tCtx.beginPath();
-                if (window._cropShape === 'ellipse') tCtx.ellipse(sw/2, sh/2, sw/2, sh/2, 0, 0, Math.PI*2);
-                else { window._polyPoints.forEach((pt,i)=>{ const X=pt.x/100*sw, Y=pt.y/100*sh; i?tCtx.lineTo(X,Y):tCtx.moveTo(X,Y); }); tCtx.closePath(); }
+                if (_shape === 'ellipse') tCtx.ellipse(sw/2, sh/2, sw/2, sh/2, 0, 0, Math.PI*2);
+                else { _poly.forEach((pt,i)=>{ const X=pt.x/100*sw, Y=pt.y/100*sh; i?tCtx.lineTo(X,Y):tCtx.moveTo(X,Y); }); tCtx.closePath(); }
                 tCtx.clip();
             } else { tCtx.fillStyle = '#FFFFFF'; tCtx.fillRect(0, 0, sw, sh); }
             tCtx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
-            if (window._eraseAreas && window._eraseAreas.length) {
+            if (_erase && _erase.length) {
                 tCtx.fillStyle = '#FFFFFF';
-                window._eraseAreas.forEach(area => { if (area.length < 3 || area.page !== pageNum) return; tCtx.beginPath(); area.forEach((pt,i)=>{ const X=(pt.x/100-rx)/rw*sw, Y=(pt.y/100-ry)/rh*sh; i?tCtx.lineTo(X,Y):tCtx.moveTo(X,Y); }); tCtx.closePath(); tCtx.fill(); });
+                _erase.forEach(area => { if (area.length < 3 || (area.page && area.page !== pageNum)) return; tCtx.beginPath(); area.forEach((pt,i)=>{ const X=(pt.x/100-rx)/rw*sw, Y=(pt.y/100-ry)/rh*sh; i?tCtx.lineTo(X,Y):tCtx.moveTo(X,Y); }); tCtx.closePath(); tCtx.fill(); });
             }
 
             return trimCanvasWhitespace(tempCanvas, 12);
@@ -1854,7 +1857,6 @@
 
         // 打開微調視窗（編輯既有項目）
         function openCropModal(index) {
-            window._eraseAreas = []; window._polyPoints = [];
             isCreatingNewItem = false;
             currentEditingIndex = index;
             const item = croppedItems[index];
@@ -1869,6 +1871,7 @@
             modalPageCanvas.getContext('2d').drawImage(srcCanvas, 0, 0);
 
             const [rx, ry, rw, rh] = item.box;
+            resetCropShapeState(item.eraseAreas || []);
             applyBoxPercentages(rx * 100, ry * 100, rw * 100, rh * 100, true);
             cropModal.classList.remove('hidden');
         }
@@ -1898,6 +1901,7 @@
                 modalPageCanvas.height = srcCanvas.height;
                 modalPageCanvas.getContext('2d').drawImage(srcCanvas, 0, 0);
 
+                resetCropShapeState([]);
                 applyBoxPercentages(5, 14, 45, 38, true);
                 cropModal.classList.remove('hidden');
             } finally {
@@ -2124,7 +2128,23 @@
             updateModalNamePreview();
         });
 
-        window._cropShape = 'rect'; window._polyPoints = []; window._eraseStrokes = []; window._eraseAreas = [];
+        window._cropShape = 'rect'; window._polyPoints = []; window._eraseStrokes = []; window._eraseAreas = []; window._eraseRect = null;
+        function updateModalUI() {
+            const pageNum = getActivePageNum();
+            if (!pageNum || !pageCanvases[pageNum]) return;
+            modalPreviewImg.src = cropFromPage(pageNum, [currentBoxPct.x/100, currentBoxPct.y/100, currentBoxPct.w/100, currentBoxPct.h/100]);
+        }
+        function resetCropShapeState(eraseAreas) {
+            window._cropShape = 'rect'; window._polyPoints = []; window._eraseStrokes = [];
+            window._eraseAreas = JSON.parse(JSON.stringify(eraseAreas || [])); window._eraseRect = null;
+            const sel = document.getElementById('crop-shape-select'); if (sel) sel.value = 'rect';
+            document.getElementById('polygon-hint').style.display = 'none';
+            const _box = document.getElementById('modal-crop-box');
+            _box.style.borderRadius = '0'; _box.style.borderColor = '';
+            document.getElementById('modal-grid-overlay').style.display = '';
+            _box.querySelectorAll('.crop-handle').forEach(h => h.style.display = '');
+            if (typeof drawPolygon === 'function') drawPolygon();
+        }
         document.getElementById('crop-shape-select').addEventListener('change', e => {
             window._cropShape = e.target.value;
             document.getElementById('polygon-hint').style.display = (window._cropShape === 'polygon' || window._cropShape === 'erase') ? 'block' : 'none';
@@ -2141,7 +2161,7 @@
             const box = document.getElementById('modal-crop-box');
             const pts = window._polyPoints.map(pt => `${pt.x/100*box.offsetWidth},${pt.y/100*box.offsetHeight}`).join(' ');
             document.getElementById('polygon-shape').setAttribute('points', pts);
-            document.getElementById('erase-areas-g').innerHTML = (window._eraseAreas||[]).filter(area => area.page === getActivePageNum()).map(area =>
+            document.getElementById('erase-areas-g').innerHTML = (window._eraseAreas||[]).filter(area => !area.page || area.page === getActivePageNum()).map(area =>
                 `<polygon points="${area.map(pt => `${(pt.x-currentBoxPct.x)/currentBoxPct.w*box.offsetWidth},${(pt.y-currentBoxPct.y)/currentBoxPct.h*box.offsetHeight}`).join(' ')}" fill="#ffffff"/>`).join('');
         }
         const polyBox = document.getElementById('modal-crop-box');
@@ -2183,6 +2203,7 @@
             ];
 
             if (isCreatingNewItem) {
+                updateModalUI();
                 const newId = `CUSTOM_${String(customItemCounter).padStart(2, '0')}`;
                 const inputName = modalVocabNameInput.value.trim() || `自訂詞彙_${customItemCounter}`;
                 customItemCounter++;
@@ -2196,6 +2217,7 @@
                     defaultBox: [...newBox],
                     box: [...newBox],
                     dataUrl: modalPreviewImg.src,
+                    eraseAreas: JSON.parse(JSON.stringify(window._eraseAreas || [])),
                     enabled: true,
                     nameSource: 'manual'
                 });
@@ -2214,8 +2236,10 @@
                 croppedItems[currentEditingIndex].nameSource = 'manual';
             }
 
+            updateModalUI();
             croppedItems[currentEditingIndex].box = newBox;
             croppedItems[currentEditingIndex].dataUrl = modalPreviewImg.src;
+            croppedItems[currentEditingIndex].eraseAreas = JSON.parse(JSON.stringify(window._eraseAreas || []));
             closeCropModal();
             renderGallery();
         });
@@ -2229,6 +2253,7 @@
         });
 
         function closeCropModal() {
+            resetCropShapeState([]);
             isCreatingNewItem = false;
             currentEditingIndex = -1;
             cropModal.classList.add('hidden');
