@@ -1352,9 +1352,9 @@
                 tCtx.clip();
             } else { tCtx.fillStyle = '#FFFFFF'; tCtx.fillRect(0, 0, sw, sh); }
             tCtx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
-            if (window._eraseStrokes && window._eraseStrokes.length) {
+            if (window._eraseAreas && window._eraseAreas.length) {
                 tCtx.fillStyle = '#FFFFFF';
-                window._eraseStrokes.forEach(pt => { tCtx.beginPath(); tCtx.arc(pt.x/100*sw, pt.y/100*sh, Math.max(6, sw*0.035), 0, Math.PI*2); tCtx.fill(); });
+                window._eraseAreas.forEach(area => { if (area.length < 3) return; tCtx.beginPath(); area.forEach((pt,i)=>{ const X=pt.x/100*sw, Y=pt.y/100*sh; i?tCtx.lineTo(X,Y):tCtx.moveTo(X,Y); }); tCtx.closePath(); tCtx.fill(); });
             }
 
             return trimCanvasWhitespace(tempCanvas, 12);
@@ -2115,15 +2115,15 @@
             updateModalNamePreview();
         });
 
-        window._cropShape = 'rect'; window._polyPoints = []; window._eraseStrokes = [];
+        window._cropShape = 'rect'; window._polyPoints = []; window._eraseStrokes = []; window._eraseAreas = [];
         document.getElementById('crop-shape-select').addEventListener('change', e => {
             window._cropShape = e.target.value;
             document.getElementById('polygon-hint').style.display = (window._cropShape === 'polygon' || window._cropShape === 'erase') ? 'block' : 'none';
-            document.getElementById('polygon-hint').firstChild.textContent = window._cropShape === 'erase' ? '塗抹去字：按住滑鼠／手指塗過文字，塗過的地方變白色 ' : '多邊形模式：按住滑鼠／手指在紅框內沿著形狀邊緣拖曳畫一圈，放開就完成；也可以點角 ';
+            document.getElementById('polygon-hint').firstChild.textContent = window._cropShape === 'erase' ? '圈選刪除：按住滑鼠／手指圈出要刪除的範圍，放開就刪除圈內內容 ' : '多邊形模式：按住滑鼠／手指在紅框內沿著形狀邊緣拖曳畫一圈，放開就完成；也可以點角 ';
             document.getElementById('modal-crop-box').style.borderRadius = window._cropShape === 'ellipse' ? '50%' : '0';
             updateModalUI(true);
         });
-        document.getElementById('polygon-clear').addEventListener('click', () => { window._polyPoints = []; window._eraseStrokes = []; drawPolygon(); updateModalUI(true); });
+        document.getElementById('polygon-clear').addEventListener('click', () => { window._polyPoints = []; window._eraseStrokes = []; window._eraseAreas = []; drawPolygon(); updateModalUI(true); });
         function drawPolygon() {
             const box = document.getElementById('modal-crop-box');
             const pts = window._polyPoints.map(pt => `${pt.x/100*box.offsetWidth},${pt.y/100*box.offsetHeight}`).join(' ');
@@ -2132,16 +2132,16 @@
         const polyBox = document.getElementById('modal-crop-box');
         let polyDrawing = false, polyMoved = false;
         function polyPt(e) { const r = polyBox.getBoundingClientRect(); return { x: Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100)), y: Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100)) }; }
-        polyBox.addEventListener('pointerdown', e => { if (window._cropShape === 'erase') { polyDrawing = true; window._eraseStrokes.push(polyPt(e)); updateModalUI(true); return; } if (window._cropShape !== 'polygon') return; polyDrawing = true; polyMoved = false; window._polyStart = polyPt(e); });
+        polyBox.addEventListener('pointerdown', e => { if (window._cropShape === 'erase') { polyDrawing = true; window._eraseStrokes = [polyPt(e)]; return; } if (window._cropShape !== 'polygon') return; polyDrawing = true; polyMoved = false; window._polyStart = polyPt(e); });
         polyBox.addEventListener('pointermove', e => {
-            if (polyDrawing && window._cropShape === 'erase') { window._eraseStrokes.push(polyPt(e)); updateModalUI(true); return; }
+            if (polyDrawing && window._cropShape === 'erase') { window._eraseStrokes.push(polyPt(e)); window._polyPoints = window._eraseStrokes; drawPolygon(); return; }
             if (!polyDrawing || window._cropShape !== 'polygon') return;
             const pt = polyPt(e);
             if (!polyMoved && Math.hypot(pt.x-window._polyStart.x, pt.y-window._polyStart.y) > 2) { polyMoved = true; window._polyPoints = [window._polyStart]; }
             if (polyMoved) { const last = window._polyPoints[window._polyPoints.length-1]; if (Math.hypot(pt.x-last.x, pt.y-last.y) > 1.5) { window._polyPoints.push(pt); drawPolygon(); } }
         });
         polyBox.addEventListener('pointerup', e => {
-            if (window._cropShape === 'erase') { polyDrawing = false; return; }
+            if (window._cropShape === 'erase') { polyDrawing = false; if (window._eraseStrokes.length >= 3) window._eraseAreas.push([...window._eraseStrokes]); window._eraseStrokes = []; window._polyPoints = []; drawPolygon(); updateModalUI(true); return; }
             if (!polyDrawing || window._cropShape !== 'polygon') return; polyDrawing = false;
             if (!polyMoved) window._polyPoints.push(polyPt(e));
             drawPolygon(); updateModalUI(true);
