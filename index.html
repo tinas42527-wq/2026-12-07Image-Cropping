@@ -2128,6 +2128,7 @@
             document.getElementById('polygon-hint').style.display = (window._cropShape === 'polygon' || window._cropShape === 'erase') ? 'block' : 'none';
             document.getElementById('polygon-hint').firstChild.textContent = window._cropShape === 'erase' ? '框選刪除：拖曳框出要刪除的範圍，按空白鍵刪除框內內容 ' : '多邊形模式：按住滑鼠／手指在紅框內沿著形狀邊緣拖曳畫一圈，放開就完成；也可以點角 ';
             document.getElementById('modal-crop-box').style.borderRadius = window._cropShape === 'ellipse' ? '50%' : '0';
+            document.getElementById('modal-grid-overlay').style.display = window._cropShape === 'erase' ? 'none' : '';
             updateModalUI(true);
         });
         document.getElementById('polygon-clear').addEventListener('click', () => { window._polyPoints = []; window._eraseStrokes = []; window._eraseAreas = []; drawPolygon(); updateModalUI(true); });
