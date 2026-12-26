@@ -70,6 +70,92 @@
             border-top: 1px dashed rgba(255, 255, 255, 0.92);
             box-shadow: 0 1px 0 rgba(239, 68, 68, 0.55);
         }
+
+        /* ===== 清爽浪漫・溫柔粉嫩版面（僅視覺覆寫，功能不變） ===== */
+        body {
+            background: linear-gradient(180deg, #fff8fb 0%, #fdf2f7 42%, #f6f0fa 100%) fixed;
+            color: #5b4a56;
+        }
+        body header { background: rgba(255,251,253,.9) !important; backdrop-filter: blur(8px); border-bottom-color: #f3dbe6 !important; box-shadow: 0 4px 18px rgba(201,123,163,.08) !important; }
+        .loader { border-color: #f3dbe6; border-top-color: #d98bb3; }
+        /* 溫暖粉白表面與柔邊框 */
+        body .bg-white { background-color: #fffdfe !important; }
+        body .bg-slate-50 { background-color: #fdf3f7 !important; }
+        body .bg-slate-100 { background-color: #f9eaf1 !important; }
+        body .border-slate-100 { border-color: #f7e6ee !important; }
+        body .border-slate-200 { border-color: #f0dde7 !important; }
+        body .border-slate-300 { border-color: #e8c9d9 !important; }
+        body .border-slate-700 { border-color: #f0c9da !important; }
+        /* 暖梅灰文字（取代冷灰，層級不變） */
+        body .text-slate-900, body .text-slate-800 { color: #5a3d4e !important; }
+        body .text-slate-700 { color: #6d4c5e !important; }
+        body .text-slate-600 { color: #7d5f70 !important; }
+        body .text-slate-500 { color: #96788a !important; }
+        body .text-slate-400 { color: #b393a6 !important; }
+        body .text-slate-300 { color: #dec3d2 !important; }
+        body .hover\:text-slate-600:hover { color: #7d5f70 !important; }
+        /* 主色：深藍重填 -> 淺粉紫漸層 + 梅紫字 */
+        body .bg-blue-600, body .bg-blue-500 { background: linear-gradient(135deg, #f7cddd, #e6d2f0) !important; color: #8a4b6d !important; border: 1px solid #eec3d6; }
+        body .hover\:bg-blue-700:hover, body .hover\:bg-blue-400:hover { background: linear-gradient(135deg, #f3bcd2, #dbc0ea) !important; color: #7c3f60 !important; }
+        body .bg-blue-50 { background-color: #fdf0f5 !important; }
+        body .bg-blue-100, body .hover\:bg-blue-100:hover { background-color: #fbe3ee !important; }
+        body .hover\:bg-blue-50:hover { background-color: #fdf0f5 !important; }
+        body .text-blue-600 { color: #a3557d !important; }
+        body .text-blue-700 { color: #8a4b6d !important; }
+        body .text-blue-800, body .hover\:text-blue-800:hover { color: #7c3f60 !important; }
+        body .hover\:text-blue-600:hover { color: #a3557d !important; }
+        body .border-blue-200 { border-color: #f0c9da !important; }
+        body .border-blue-500, body .focus\:border-blue-500:focus { border-color: #e3a8c4 !important; }
+        body .focus\:ring-blue-500:focus { --tw-ring-color: rgba(227,168,196,.55) !important; }
+        body .focus\:ring-blue-200:focus { --tw-ring-color: rgba(240,201,218,.6) !important; }
+        body .accent-blue-600 { accent-color: #c97ba3 !important; }
+        body input[type="checkbox"] { accent-color: #c97ba3; }
+        /* 下載：深綠重填 -> 淺粉綠漸層 + 深粉綠字；停用時淺粉灰 */
+        body .bg-emerald-600 { background: linear-gradient(135deg, #cdeedd, #dcf3e6) !important; color: #2f6b57 !important; border: 1px solid #aedcc6; }
+        body .hover\:bg-emerald-700:hover { background: linear-gradient(135deg, #b7e4cf, #c9ecd9) !important; color: #265a49 !important; }
+        body #download-zip-btn:disabled { background: #f1e7ec !important; color: #9a7489 !important; border-color: #e8d5df; box-shadow: none !important; }
+        body .bg-emerald-50 { background-color: #effaf3 !important; }
+        body .bg-emerald-100 { background-color: #dcf3e6 !important; }
+        body .border-emerald-200 { border-color: #bfe6d2 !important; }
+        body .text-emerald-600, body .text-emerald-700 { color: #3d8268 !important; }
+        body .text-emerald-800 { color: #2f6b57 !important; }
+        /* OCR：靛藍 -> 薰衣草粉紫 */
+        body .bg-indigo-50 { background-color: #f3edfd !important; }
+        body .hover\:bg-indigo-100:hover { background-color: #e9defb !important; }
+        body .text-indigo-700 { color: #7a5fa3 !important; }
+        body .border-indigo-200 { border-color: #dccdf3 !important; }
+        /* 提醒：保留暖黃語意，柔化 */
+        body .bg-amber-50 { background-color: #fff8e8 !important; }
+        body .bg-amber-100, body .hover\:bg-amber-100:hover { background-color: #fdeed3 !important; }
+        body .bg-amber-500 { background-color: #e8b95d !important; }
+        body .border-amber-200 { border-color: #f5e0b8 !important; }
+        body .border-amber-300 { border-color: #f2d8a7 !important; }
+        body .border-amber-400 { border-color: #ecc987 !important; }
+        body .ring-amber-200 { --tw-ring-color: #fdeed3 !important; }
+        body .text-amber-600, body .text-amber-700 { color: #b07f2e !important; }
+        body .text-amber-800, body .text-amber-900 { color: #8a6420 !important; }
+        /* 刪除：柔玫瑰 */
+        body .text-rose-600 { color: #c25e7e !important; }
+        body .hover\:text-rose-700:hover { color: #a94a6b !important; }
+        body .hover\:bg-rose-50:hover { background-color: #fdf0f4 !important; }
+        body .border-rose-200 { border-color: #f3ccd9 !important; }
+        body .bg-rose-400 { background-color: #eba9bf !important; }
+        /* 深色遮罩 / toast / 懸停標籤輕量化 */
+        body .bg-slate-900\/75 { background-color: rgba(90,61,78,.42) !important; }
+        body .bg-slate-900\/95 { background-color: rgba(255,251,253,.97) !important; color: #6d4c5e !important; }
+        body #undo-toast .text-white { color: #6d4c5e !important; }
+        body #undo-toast .hover\:text-white:hover { color: #a3557d !important; }
+        body .group:hover .group-hover\:bg-slate-900\/10 { background-color: rgba(155,77,112,.10) !important; }
+        body .bg-slate-800\/85 { background-color: rgba(138,75,109,.82) !important; }
+        body #modal-crop-box { box-shadow: 0 0 0 9999px rgba(90,61,78,.26) !important; }
+        /* 柔和粉色陰影、整齊圓角 */
+        body .shadow-sm { box-shadow: 0 2px 10px rgba(201,123,163,.08) !important; }
+        body .shadow-md { box-shadow: 0 6px 18px rgba(201,123,163,.14) !important; }
+        body .shadow-2xl { box-shadow: 0 18px 44px rgba(155,77,112,.20) !important; }
+        body #upload-prompt { background: linear-gradient(180deg, #fffdfe, #fdf3f7) !important; border-color: #efc6d8 !important; }
+        body select, body input[type="text"] { background-color: #fffafd; }
+        body #crop-shape-select, body #modal-vocab-unit { border-color: #e8c9d9 !important; border-radius: .6rem; color: #6d4c5e; background-color: #fffafd; }
+        body #crop-mode-select { border-color: #e8c9d9 !important; color: #8a4b6d !important; background-color: #fdf3f7 !important; }
     </style>
 </head>
 <body class="text-slate-800 antialiased"><a href="https://tinas42527-wq.github.io/2026-12-22-festival-sign-language/portal.html" style="display:inline-flex;align-items:center;align-self:flex-start;margin:10px 14px 2px;padding:5px 11px;border:1px solid #e8b7cc;border-radius:999px;background:rgba(255,255,255,.92);color:#9b4d70;font-family:'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;font-size:13.5px;font-weight:700;line-height:1.35;text-decoration:none;box-shadow:0 3px 10px rgba(155,77,112,.08);position:relative;z-index:50">←回總入口</a>
