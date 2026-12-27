@@ -702,7 +702,27 @@ body>header,body>main,.crop-topbar{max-width:100%}
  #crop-modal .cm-shell .cm-foot button{width:auto!important;flex:0 0 auto!important}
  #crop-modal .cm-foot{padding:8px 10px!important}
  #crop-modal button#delete-modal-item-btn:not(.hidden),#crop-modal button#cancel-crop:not(.hidden),#crop-modal button#save-crop:not(.hidden){padding:0 12px!important;font-size:14px!important}
+ .crop-zoom-hint{grid-column:1/-1!important;font-size:12px!important;color:#64748b!important;white-space:nowrap!important}
 }
+/* 桌機基準版面（2026-12-27，使用者23:08截圖）：左課本整頁大圖、右編輯欄、底部固定；≥900px 明確左右分欄，不堆疊不橫帶 */
+.crop-zoom-hint{font-size:12.5px;color:#64748b;white-space:nowrap;margin-left:auto}
+@media(min-width:900px){
+ #crop-modal{padding:8px!important}
+ #crop-modal .cm-shell{width:min(98vw,1240px)!important;max-width:min(98vw,1240px)!important;height:min(98dvh,1040px)!important;max-height:98dvh!important}
+ #crop-modal .cm-head{padding:10px 18px!important}
+ #crop-modal .cm-body{grid-template-columns:minmax(0,1fr) 320px!important;grid-template-rows:minmax(0,1fr)!important;grid-template-areas:"cmleft cmright"!important;gap:14px!important;padding:12px!important;overflow:hidden!important}
+ #crop-modal .cm-left{grid-area:cmleft!important;height:auto!important;max-height:none!important;min-height:65dvh!important;padding:10px!important}
+ #crop-modal .cm-right{grid-area:cmright!important;width:320px!important;max-width:320px!important;overflow-y:auto!important}
+ #modal-crop-viewport{flex:1 1 auto!important;min-height:0!important;height:auto!important}
+ #modal-crop-stage{margin-left:auto!important;margin-right:auto!important}
+ #crop-modal .cm-left{display:grid!important;grid-template-columns:auto minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)!important;column-gap:12px!important}
+ #crop-modal .cm-lefttop{grid-column:1!important;grid-row:1!important;width:auto!important;margin:0!important;align-self:center!important}
+ #crop-modal .cm-left .crop-zoombar{grid-column:2!important;grid-row:1!important;margin:0!important;align-self:center!important}
+ #modal-crop-viewport{grid-column:1/-1!important;grid-row:2!important;margin-top:10px!important}
+ #crop-modal .cm-lefttop>span:first-child,#drag-mode-badge{display:none!important}
+ #crop-modal .cm-foot{padding:10px 18px!important}
+}
+@media(min-width:900px) and (max-width:1199px){.crop-zoom-hint{display:none!important}}
 </style>
 </head>
 <body class="text-slate-800 antialiased"><div class="crop-topbar"><a href="https://tinas42527-wq.github.io/2026-12-22-festival-sign-language/portal.html" style="display:inline-flex;align-items:center;align-self:flex-start;margin:10px 14px 2px;padding:5px 11px;border:1px solid #bcd8c8;border-radius:999px;background:rgba(255,255,255,.92);color:#2e7d5b;font-family:'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;font-size:13.5px;font-weight:700;line-height:1.35;text-decoration:none;box-shadow:0 3px 10px rgba(70,110,160,.08);position:relative;z-index:50">←回總入口</a><button type="button" class="crop-bgbtn" id="cropBgBtn" aria-label="背景漸層顏色與方向" title="背景顏色／方向" aria-haspopup="menu" aria-expanded="false"><span id="cropBgLabel">🎨背景</span><span class="caret">▼</span></button></div><div class="crop-bgmenu" id="cropBgMenu" role="menu" aria-label="背景漸層顏色與方向"><div class="mgh">背景顏色</div><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="palette" data-mode="page"><span class="chk">✓</span><span class="sw" style="background:linear-gradient(90deg,#f0f3fe,#e2e9fb,#c7d4f5)"></span>🎨 本頁色系</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="palette" data-mode="rainbow"><span class="chk">✓</span><span class="sw" style="background:linear-gradient(90deg,#dff7e8,#e3f0fc,#fde8f1,#fdf3d7,#e9e2fb)"></span>🌈 浪漫彩虹</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="palette" data-mode="mint"><span class="chk">✓</span><span class="sw" style="background:linear-gradient(90deg,#dcf7e8,#fdf6da,#d3ecfb)"></span>🌿 薄荷清晨</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="palette" data-mode="dream"><span class="chk">✓</span><span class="sw" style="background:linear-gradient(90deg,#e2ecfd,#e9e2fb,#fde8f1)"></span>💜 藍紫夢境</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="palette" data-mode="sunset"><span class="chk">✓</span><span class="sw" style="background:linear-gradient(90deg,#fdf3d7,#fdeeda,#f3eafd)"></span>🌇 奶油暖陽</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="palette" data-mode="ocean"><span class="chk">✓</span><span class="sw" style="background:linear-gradient(90deg,#dcf7ec,#d9f0fb,#e2ecfd)"></span>🌊 綠藍清新</button><div class="msep"></div><div class="mgh">漸層方向</div><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="dir" data-mode="auto"><span class="chk">✓</span>🔄 自動流動</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="dir" data-mode="diag"><span class="chk">✓</span>↘ 左上 → 右下</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="dir" data-mode="diag2"><span class="chk">✓</span>↙ 右上 → 左下</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="dir" data-mode="horiz"><span class="chk">✓</span>→ 左 → 右</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="dir" data-mode="vert"><span class="chk">✓</span>↓ 上 → 下</button><p class="mnote">顏色與方向選好會自動保存，下次打開還是這個背景（保存在這台裝置）。</p></div>
@@ -1017,6 +1037,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
                         <button type="button" class="crop-zoom-btn" id="crop-zoom-in" aria-label="放大課本頁面">＋</button>
                         <button type="button" class="crop-zoom-btn" id="crop-zoom-fit">適合寬度</button>
                         <button type="button" class="crop-zoom-btn" id="crop-pan-toggle" aria-pressed="false">✋ 移動畫面</button>
+                        <span class="crop-zoom-hint">按＋放大，拖紅框四角調整範圍</span>
                     </div>
                     <div id="modal-crop-viewport">
                     <div id="modal-crop-stage" class="relative border border-slate-300 shadow-inner cursor-crosshair bg-slate-100">
@@ -2912,7 +2933,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
         // 拖曳互動狀態
         let dragState = null;
 
-        // 課本頁面縮放（100%＝適合寬度，預設紅框完整置中；100–300%）與平移
+        // 課本頁面縮放（預設整頁完整可見，100%＝適合寬度，最高300%）與平移
         let cropZoom = 1;
         let cropPanMode = false;
         function applyCropZoom(zoom, centerOnBox) {
@@ -2923,7 +2944,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             const oldH = modalCropStage.offsetHeight || fitW;
             const cx = oldW ? (vp.scrollLeft + vp.clientWidth / 2) / oldW : 0.5;
             const cy = oldH ? (vp.scrollTop + vp.clientHeight / 2) / oldH : 0.5;
-            cropZoom = clamp(zoom, 1, 3);
+            cropZoom = clamp(zoom, 0.35, 3);
             modalCropStage.style.width = Math.round(fitW * cropZoom) + 'px';
             cropZoomLabel.textContent = Math.round(cropZoom * 100) + '%';
             void modalCropStage.offsetWidth;
@@ -2944,16 +2965,15 @@ body>header,body>main,.crop-topbar{max-width:100%}
             cropPanMode = false;
             cropPanToggle.setAttribute('aria-pressed', 'false');
             modalCropStage.style.cursor = 'crosshair';
-            // 預設縮放：紅框完整可見置中（留邊），不盲目放大切掉紅框；之後可調100–300%
+            // 預設縮放：課本整頁完整可見（寬高都放得下，紅框自然完整）；按＋放大看細節，適合寬度=100%
             const fitFrame = () => {
                 const vp = modalCropViewport;
                 if (!vp || !vp.clientWidth || !modalPageCanvas.width) { applyCropZoom(1, true); return; }
                 const fitW = Math.max(200, vp.clientWidth - 2);
                 const aspect = modalPageCanvas.height / modalPageCanvas.width;
-                const bw = Math.max(1, currentBoxPct.w) / 100, bh = Math.max(1, currentBoxPct.h) / 100;
-                const zoomW = (vp.clientWidth * 0.86) / (bw * fitW);
-                const zoomH = (vp.clientHeight * 0.86) / (bh * fitW * aspect);
-                applyCropZoom(clamp(Math.min(zoomW, zoomH), 1, 3), true);
+                const zoomPage = Math.min(1, (vp.clientHeight - 2) / (fitW * aspect));
+                applyCropZoom(clamp(zoomPage, 0.35, 3), true);
+                vp.scrollTop = 0; vp.scrollLeft = 0;
             };
             fitFrame();
             requestAnimationFrame(fitFrame);
