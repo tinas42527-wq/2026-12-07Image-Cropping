@@ -689,7 +689,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
         <!-- 綜合活動圖片模式選擇列（2026-12-27） -->
         <section id="practice-bar" aria-label="綜合活動圖片設定">
             <h2>🖼️ 綜合活動圖片模式</h2>
-            <p class="cl-note">先選冊別、單元、段落與起始題號，再上傳 PDF。只會顯示「對話練習」標題之後、「聾人文化」標題之前出現的圖片，區間外的圖片不會出現；名稱自動帶入並逐張遞增，點圖片可用紅框拖曳微調，名稱可改。存到雲端圖庫時會標記為綜合活動，不會混進詞彙推定篩選。</p>
+            <p class="cl-note">先選冊別、單元、段落與起始題號，再上傳 PDF。只會顯示「對話練習」標題之後、「聾人文化」標題之前出現的插圖，每單元只留最大 3 張（對話一／對話二／看圖說故事），文字區塊與區間外圖片不會出現；名稱自動帶入並逐張遞增，點圖片可用紅框拖曳微調，名稱可改。存到雲端圖庫時會標記為綜合活動，不會混進詞彙推定篩選。</p>
             <div class="pr-controls">
                 <label class="pr-field">冊別<select id="prBook"><option value="7">第7冊</option><option value="8">第8冊</option><option value="9" selected>第9冊</option><option value="10">第10冊</option></select></label>
                 <label class="pr-field">單元<select id="prUnit"><option value="1">單元1</option><option value="2" selected>單元2</option><option value="3">單元3</option><option value="4">單元4</option><option value="5">單元5</option></select></label>
@@ -1189,6 +1189,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
         let uploadedBaseName = '手語詞彙'; // 上傳檔名（供輸出 ZIP 命名）
         const pageCanvases = {}; // 快取已渲染的高解析度頁面 Canvas
         const pageTextItems = {}; // 快取每頁解析出的正規化文字座標 [{ str, cx, cy, x0, y0, x1, y1 }]
+        const pageImageBoxes = {}; // 快取每頁 PDF 內嵌圖片物件位置（正規化 box）
         const croppedItems = []; // 儲存每個詞彙的裁切結果 { ...vocab, defaultName, defaultBox, dataUrl, enabled, nameSource }
         let currentEditingIndex = -1;
         let isCreatingNewItem = false;
@@ -1839,9 +1840,9 @@ body>header,body>main,.crop-topbar{max-width:100%}
             const target=(parts[0]/parts[1])/pageAspect; /* 目標 w/h（相對座標） */
             let [x,y,w,h]=box;
             const cx=x+w/2,cy=y+h/2;
-            if(w/h>target)w=h*target;else h=w/target;
-            w=Math.min(w,0.98);h=Math.min(h,0.98);
-            if(w/h>target)w=h*target;else h=w/target;
+            /* 只擴邊到目標比例，絕不縮小切掉插圖（舊版縮小會把圖切一半） */
+            if(w/h>target)h=w/target;else w=h*target;
+            if(w>0.99||h>0.99)return [...box]; /* 擴不下就保留原圖完整框 */
             x=Math.min(Math.max(cx-w/2,0.005),0.995-w);
             y=Math.min(Math.max(cy-h/2,0.005),0.995-h);
             return [x,y,w,h];
@@ -1880,10 +1881,13 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 totalText+=items.length;
                 for(const line of practiceHeadingLines(items)){
                     const t=line.text;
-                    if(!t||t.length>16)continue;
-                    if(/對話練習[一二12]?/.test(t)&&!/看圖說故事|句型/.test(t.replace(/對話練習[一二12]?/,'')))
+                    if(!t||t.length>40)continue;
+                    /* 標題可含編號/後綴（如「三對話練習一」「聾人文化小知識」），
+                       但須出現在行首附近，避免內文句子誤判 */
+                    const head=t.replace(/^[0-9０-９一二三四五六七八九十]+[、.．)）]?/,'');
+                    if(/^對話練習[一二12]?/.test(head))
                         starts.push({page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y1});
-                    if(/聾人文化/.test(t))
+                    if(/^聾人文化/.test(head))
                         ends.push({page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y0});
                 }
             }
@@ -1912,7 +1916,104 @@ body>header,body>main,.crop-topbar{max-width:100%}
             return rangeInfo.ranges.some(r=>centerPos>r.startPos&&centerPos<r.endPos);
         }
 
-        window.__practice={name:practiceName,preset:practicePresetCount,selection:currentPracticeSelection,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges};
+
+        /* 綜合活動插圖偵測（2026-12-27 修正）：
+           舊版沿用通用模式以文字標題切塊，對話文字被當圖片裁出、插圖被切一半。
+           改讀 PDF 內嵌圖片物件（operator list 的 paintImageXObject 等）實際位置，
+           只留插圖；碎片合併後每單元區間取面積最大 3 張
+           （對話一／對話二／看圖說故事各 1 張）。 */
+        function practiceMatMul(A,B){ /* 套用 B 再套用 A */
+            return [A[0]*B[0]+A[2]*B[1],A[1]*B[0]+A[3]*B[1],
+                    A[0]*B[2]+A[2]*B[3],A[1]*B[2]+A[3]*B[3],
+                    A[0]*B[4]+A[2]*B[5]+A[4],A[1]*B[4]+A[3]*B[5]+A[5]];
+        }
+        function practiceImageBoxFromCtm(ctm,viewport){
+            const m=practiceMatMul(viewport.transform,ctm);
+            const pts=[[0,0],[1,0],[0,1],[1,1]].map(([px,py])=>[
+                (m[0]*px+m[2]*py+m[4])/viewport.width,
+                (m[1]*px+m[3]*py+m[5])/viewport.height]);
+            const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
+            const x0=Math.max(0,Math.min(...xs)),x1=Math.min(1,Math.max(...xs));
+            const y0=Math.max(0,Math.min(...ys)),y1=Math.min(1,Math.max(...ys));
+            return [x0,y0,x1-x0,y1-y0];
+        }
+        async function extractEmbeddedImageBoxes(pageNum){
+            if(pageImageBoxes[pageNum])return pageImageBoxes[pageNum];
+            const boxes=[];
+            try{
+                const page=await pdfDoc.getPage(pageNum);
+                const viewport=page.getViewport({scale:2.5});
+                const ops=await page.getOperatorList();
+                const OPS=pdfjsLib.OPS;
+                const imageOps=new Set([OPS.paintImageXObject,OPS.paintInlineImageXObject,
+                    OPS.paintImageXObjectRepeat,OPS.paintJpegXObject].filter(v=>v!==undefined));
+                let ctm=[1,0,0,1,0,0];const stack=[];
+                for(let i=0;i<ops.fnArray.length;i++){
+                    const fn=ops.fnArray[i],args=ops.argsArray[i]||[];
+                    if(fn===OPS.save)stack.push([...ctm]);
+                    else if(fn===OPS.restore)ctm=stack.pop()||[1,0,0,1,0,0];
+                    else if(fn===OPS.transform)ctm=practiceMatMul(ctm,args.slice(0,6));
+                    else if(fn===OPS.paintFormXObjectBegin){
+                        stack.push([...ctm]);
+                        if(args[0])ctm=practiceMatMul(ctm,args[0]);
+                    }
+                    else if(fn===OPS.paintFormXObjectEnd)ctm=stack.pop()||[1,0,0,1,0,0];
+                    else if(imageOps.has(fn)){
+                        const box=practiceImageBoxFromCtm(ctm,viewport);
+                        /* 排除小圖示/裝飾與整頁底圖 */
+                        if(box[2]>=0.07&&box[3]>=0.045&&!(box[2]>0.93&&box[3]>0.9))
+                            boxes.push(box);
+                    }
+                }
+            }catch(err){console.warn('內嵌圖片偵測失敗，改用版面區塊',err);}
+            pageImageBoxes[pageNum]=boxes;
+            return boxes;
+        }
+        /* 合併重疊/相貼的圖片碎片（同一插圖被切成多個物件時還原完整框） */
+        function practiceMergeBoxes(boxes){
+            const list=boxes.map(b=>[...b]);
+            let merged=true;
+            while(merged){
+                merged=false;
+                for(let i=0;i<list.length&&!merged;i++)for(let j=i+1;j<list.length;j++){
+                    const a=list[i],b=list[j],gap=0.006;
+                    if(a[0]-gap<b[0]+b[2]&&b[0]-gap<a[0]+a[2]&&a[1]-gap<b[1]+b[3]&&b[1]-gap<a[1]+a[3]){
+                        const x0=Math.min(a[0],b[0]),y0=Math.min(a[1],b[1]);
+                        const x1=Math.max(a[0]+a[2],b[0]+b[2]),y1=Math.max(a[1]+a[3],b[1]+b[3]);
+                        list[i]=[x0,y0,x1-x0,y1-y0];list.splice(j,1);merged=true;break;
+                    }
+                }
+            }
+            return list;
+        }
+        /* 版面區塊備援（無內嵌圖片時）：排除文字密度高的區塊 */
+        function practiceTextDense(pageNum,box){
+            const items=pageTextItems[pageNum]||[];
+            let chars=0,lines=new Set();
+            for(const it of items){
+                if(it.cx>=box[0]&&it.cx<=box[0]+box[2]&&it.cy>=box[1]&&it.cy<=box[1]+box[3]){
+                    chars+=(it.str||'').replace(/\s/g,'').length;
+                    lines.add(Math.round(it.cy/0.014));
+                }
+            }
+            return chars>=18||lines.size>=3;
+        }
+        /* 每單元區間只留 3 張：碎片合併後取面積最大 3 個，依位置排序回傳 */
+        function practicePickTop3(candidates){
+            /* candidates: [{pageNum,box}] 同一區間 */
+            const byPage={};
+            for(const c of candidates)(byPage[c.pageNum]=byPage[c.pageNum]||[]).push(c.box);
+            let merged=[];
+            for(const pg of Object.keys(byPage))
+                merged.push(...practiceMergeBoxes(byPage[pg]).map(box=>({pageNum:+pg,box})));
+            const total=merged.length;
+            merged.sort((a,b)=>(b.box[2]*b.box[3])-(a.box[2]*a.box[3]));
+            const picked=merged.slice(0,3)
+                .sort((a,b)=>a.pageNum-b.pageNum||a.box[1]-b.box[1]||a.box[0]-b.box[0]);
+            return {picked,excluded:Math.max(0,total-picked.length),found:total};
+        }
+
+        window.__practice={name:practiceName,preset:practicePresetCount,selection:currentPracticeSelection,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul};
 
         // 綁定上傳事件
         fileInputTop.addEventListener('change', handleFileSelect);
@@ -1934,6 +2035,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             // 清空舊檔案快取
             Object.keys(pageCanvases).forEach(k => delete pageCanvases[k]);
             Object.keys(pageTextItems).forEach(k => delete pageTextItems[k]);
+            Object.keys(pageImageBoxes).forEach(k => delete pageImageBoxes[k]);
 
             try {
                 const arrayBuffer = await file.arrayBuffer();
@@ -1986,6 +2088,45 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 const practiceRangeInfo = practiceMode
                     ? findPracticeRanges(pageTextItems, pdfDoc.numPages) : null;
                 let practiceExcludedCount = 0;
+                let practiceTextExcludedCount = 0;
+                /* 綜合活動只留插圖：讀內嵌圖片物件位置，每單元區間取最大 3 張 */
+                const practiceBlocksByPage = {};
+                if (practiceMode) {
+                    const allCandidates = [];
+                    for (const pageNum of uniquePages) {
+                        const embedded = await extractEmbeddedImageBoxes(pageNum);
+                        if (embedded.length) {
+                            for (const box of embedded) allCandidates.push({pageNum, box});
+                        } else {
+                            /* 無內嵌圖片（向量繪圖/掃描）：版面區塊備援，排除文字塊 */
+                            for (const b of detectBlocksByWhitespace(pageCanvases[pageNum])) {
+                                if (practiceTextDense(pageNum, b.box)) practiceTextExcludedCount++;
+                                else allCandidates.push({pageNum, box: b.box});
+                            }
+                        }
+                    }
+                    const inRange = allCandidates.filter(c =>
+                        practiceBlockInRanges(c.pageNum, c.box, practiceRangeInfo));
+                    practiceExcludedCount += allCandidates.length - inRange.length;
+                    const ranges = (practiceRangeInfo.ranges.length)
+                        ? practiceRangeInfo.ranges : [null];
+                    for (const range of ranges) {
+                        const group = range
+                            ? inRange.filter(c => {
+                                const pos = c.pageNum + (c.box[1] + c.box[3] / 2);
+                                return pos > range.startPos && pos < range.endPos;
+                              })
+                            : inRange;
+                        const {picked, excluded} = practicePickTop3(group);
+                        practiceExcludedCount += excluded;
+                        for (const c of picked)
+                            (practiceBlocksByPage[c.pageNum] =
+                                practiceBlocksByPage[c.pageNum] || [])
+                                .push({name:'', box:c.box, nameSource:'none'});
+                    }
+                    for (const pg of Object.keys(practiceBlocksByPage))
+                        practiceBlocksByPage[pg].sort((a,b)=>a.box[1]-b.box[1]||a.box[0]-b.box[0]);
+                }
 
                 // 2. 逐頁精準偵測並裁切手語詞彙圖塊，並以圖片內文字作為名稱與檔名
                 let matchedFromPdfCount = 0;
@@ -1993,15 +2134,11 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 for (const pageNum of uniquePages) {
                     const pageRefs = validVocabs.filter(v => v.pdfPage === pageNum);
                     const unitNum = pageRefs.length > 0 ? pageRefs[0].unit : 0;
-                    let detectedBlocks = (genericMode||practiceMode)
+                    let detectedBlocks = practiceMode
+                        ? (practiceBlocksByPage[pageNum] || [])
+                        : genericMode
                         ? detectGenericPageVocabs(pageNum)
                         : detectPrecisePageVocabs(pageNum, pageRefs);
-                    if (practiceMode) {
-                        const beforeCount = detectedBlocks.length;
-                        detectedBlocks = detectedBlocks.filter(b =>
-                            practiceBlockInRanges(pageNum, b.box, practiceRangeInfo));
-                        practiceExcludedCount += beforeCount - detectedBlocks.length;
-                    }
 
                     for (let bIdx = 0; bIdx < detectedBlocks.length; bIdx++) {
                         globalIdx++;
@@ -2054,11 +2191,16 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     renderGallery();
 
                     if (practiceMode) {
-                        const rangeNote = practiceRangeInfo.found
-                            ? `已只保留「對話練習」到「聾人文化」之間的圖片，區間外 ${practiceExcludedCount} 張未顯示。`
+                        const practiceUnitCount = Math.max(1, practiceRangeInfo.ranges.length);
+                        const practiceExpected = practiceUnitCount * 3;
+                        const rangeNote = (practiceRangeInfo.found
+                            ? `已找到「對話練習」與「聾人文化」標題，每單元只保留區間內最大 3 張插圖（對話一／對話二／看圖說故事），排除 ${practiceExcludedCount} 張區間外或碎片圖片${practiceTextExcludedCount?`、${practiceTextExcludedCount} 個文字區塊`:''}。`
                             : (practiceRangeInfo.totalText===0
-                                ? `找不到對話練習／聾人文化標題（此 PDF 無文字層），無法自動判斷區間，已先全部顯示，請手動刪除區間外圖片，或用「新增詞彙框」手動框選。`
-                                : `找不到${practiceRangeInfo.missingStart?'「對話練習」':''}${practiceRangeInfo.missingStart&&practiceRangeInfo.missingEnd?'與':''}${practiceRangeInfo.missingEnd?'「聾人文化」':''}標題，無法完整判斷區間${practiceExcludedCount?`，已先排除確定在區間外的 ${practiceExcludedCount} 張`:''}，請檢查並手動刪除區間外圖片，或用「新增詞彙框」手動框選。`);
+                                ? `⚠ 未找到「對話練習／聾人文化」標題（此 PDF 無文字層），尚未依區間篩選；以下只顯示插圖並取最大 3 張，請檢查是否為本單元圖片，必要時手動刪除或用「新增詞彙框」框選。`
+                                : `⚠ 未找到${practiceRangeInfo.missingStart?'「對話練習」':''}${practiceRangeInfo.missingStart&&practiceRangeInfo.missingEnd?'與':''}${practiceRangeInfo.missingEnd?'「聾人文化」':''}標題，區間篩選不完整；已排除確定在區間外的 ${practiceExcludedCount} 張，每單元最多保留 3 張，請檢查並手動刪除多餘圖片。`))
+                            + (croppedItems.length < practiceExpected
+                                ? ` 本次只偵測到 ${croppedItems.length} 張（每單元應有 3 張），不足的請用「新增詞彙框」手動框選補齊。`
+                                : '');
                         extractSummary.textContent = croppedItems.length
                             ? `綜合活動情境圖 ${croppedItems.length} 張（${practiceName(practiceSel.book,practiceSel.unit,practiceSel.section,practiceSel.index)} 起，題號自動遞增）`
                             : `共 ${pdfDoc.numPages} 頁，區間內未偵測到圖塊（可使用「新增詞彙框」手動框選）`;
