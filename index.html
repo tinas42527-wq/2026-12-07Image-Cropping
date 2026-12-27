@@ -529,6 +529,10 @@ body>header,body>main,.crop-topbar{max-width:100%}
 .cl-controls input[type=search],.cl-controls select,.cl-field input{height:34px;border:1px solid #b9d4ea;border-radius:999px;background:#fff;color:#363d48;padding:0 13px;font-size:14px;box-sizing:border-box;min-width:0;font-family:inherit}
 .cl-controls input[type=search]{flex:1 1 180px}
 #clStats{color:#4a5a6e;font-weight:700;line-height:1.6;margin:6px 0 12px;font-size:14px}
+#clCollapsed{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+#clCollapsed .cl-note{flex:1 1 220px;margin:0}
+#clMoreWrap{display:flex;justify-content:center;margin-top:14px}
+#clMoreBtn{min-width:min(320px,100%)}
 #clGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
 .cl-card{background:#fff;border:1px solid #d7e6f3;border-radius:18px;overflow:hidden;min-width:0}
 .cl-imgwrap{aspect-ratio:4/3;background:linear-gradient(135deg,#eef6fd,#e6f5ec);display:flex;align-items:center;justify-content:center;cursor:zoom-in;overflow:hidden}
@@ -802,18 +806,25 @@ body>header,body>main,.crop-topbar{max-width:100%}
             <h2>☁️ 雲端詞彙圖庫</h2>
             <p class="cl-note">裁切好的詞彙圖存到這裡，教材會以詞彙名稱自動找到對應圖片，不必每冊重傳。總入口老師用，不給學生。</p>
             <p class="cl-note" id="clLockState"></p>
+            <div id="clCollapsed">
+                <p class="cl-note">圖庫預設不載入，避免一打開就跑出全部圖片。需要找圖、改名或打包時再開啟。</p>
+                <button type="button" class="cl-btn primary" id="clOpenBtn">開啟雲端圖庫</button>
+            </div>
+            <div id="clLibraryBody" hidden>
             <div class="cl-controls">
                 <input type="search" id="clSearch" placeholder="搜尋詞彙名稱、檔名或來源…" aria-label="搜尋圖庫">
-                <select id="clCategoryFilter" aria-label="分類篩選"><option value="__all">分類：全部</option><option value="vocab">分類：詞彙</option><option value="practice">分類：綜合活動</option></select>
-                <select id="clSectionFilter" aria-label="綜合活動段落篩選"><option value="__all">段落：全部</option><option value="pattern1">句型一</option><option value="pattern2">句型二</option><option value="dialogue1">對話練習一</option><option value="dialogue2">對話練習二</option><option value="story">看圖說故事</option></select>
+                <select id="clCategoryFilter" aria-label="分類篩選"><option value="__all">全部類型</option><option value="vocab">分類：詞彙</option><option value="practice">分類：綜合活動</option></select>
+                <select id="clSectionFilter" aria-label="綜合活動段落篩選"><option value="__all">全部段落</option><option value="pattern1">句型一</option><option value="pattern2">句型二</option><option value="dialogue1">對話練習一</option><option value="dialogue2">對話練習二</option><option value="story">看圖說故事</option></select>
                 <select id="clBookFilter" aria-label="冊別篩選"></select>
                 <select id="clUnitFilter" aria-label="單元篩選"></select>
                 <button type="button" class="cl-btn" id="clRefreshBtn">重新整理圖庫</button>
                 <button type="button" class="cl-btn" id="clZipBtn" disabled>勾選打包 ZIP（0張）</button>
                 <button type="button" class="cl-btn" id="clLockBtn">🔓 老師解鎖</button>
             </div>
-            <div id="clStats">尚未載入圖庫清單，請按「重新整理圖庫」。</div>
+            <div id="clStats">尚未載入圖庫清單。</div>
             <div id="clGrid"></div>
+            <div id="clMoreWrap" hidden><button type="button" class="cl-btn" id="clMoreBtn">顯示更多</button></div>
+            </div>
         </section>
     </main>
 
@@ -3205,7 +3216,11 @@ body>header,body>main,.crop-topbar{max-width:100%}
         function fbGet(path){return fbFetch(path)}
         function fbPut(path,value){return fbFetch(path,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)})}
         function fbDelete(path){return fbFetch(path,{method:'DELETE'})}
-        var indexList=[],indexLoaded=false,dataCache={},selected={},observer=null;
+        var indexList=[],indexLoaded=false,libraryOpen=false,visibleCount=24,dataCache={},selected={},observer=null;
+        var thumbQueue=[],thumbActive=0;
+        function queueThumb(job){thumbQueue.push(job);pumpThumbs()}
+        function pumpThumbs(){while(thumbActive<4&&thumbQueue.length){var job=thumbQueue.shift();thumbActive++;
+          Promise.resolve().then(job).catch(function(){}).then(function(){thumbActive--;pumpThumbs()})}}
         function loadIndex(){return fbGet('/imagesIndex.json').then(function(d){
           indexList=[];if(d&&typeof d==='object')Object.keys(d).forEach(function(id){
             var rec=d[id];if(!rec||typeof rec!=='object')return;
@@ -3493,19 +3508,19 @@ body>header,body>main,.crop-topbar{max-width:100%}
         function buildFilterOptions(){
           /* 冊別固定第5–10冊、單元固定1–5，另保留全部/未分類；
              metadata 若有範圍外的值，附加在固定選項後避免該圖篩不到 */
-          function fill(sel,fixed,labelFn,metaVals){var cur=sel.value;
+          function fill(sel,fixed,labelFn,metaVals,allLabel){var cur=sel.options.length?sel.value:'__all';
             var extra=Object.keys(metaVals).filter(function(v){
               return v!==''&&fixed.indexOf(v)<0}).sort(function(a,b){
               return a.localeCompare(b,'zh-Hant',{numeric:true})});
             var vals=fixed.concat(extra);
-            sel.innerHTML='<option value="__all">全部</option>'+vals.map(function(v){
+            sel.innerHTML='<option value="__all">'+esc(allLabel)+'</option>'+vals.map(function(v){
               return '<option value="'+esc(v)+'">'+esc(labelFn(v))+'</option>'}).join('')+
               '<option value="">未分類</option>';
             sel.value=(cur==='__all'||cur===''||vals.indexOf(cur)>=0)?cur:'__all'}
           var bs={},us={};indexList.forEach(function(r){
             bs[metaVal(r.book)]=1;us[metaVal(r.unit)]=1});
-          fill($('clBookFilter'),['5','6','7','8','9','10'],bookLabel,bs);
-          fill($('clUnitFilter'),['1','2','3','4','5'],unitLabel,us);
+          fill($('clBookFilter'),['5','6','7','8','9','10'],bookLabel,bs,'全部冊別');
+          fill($('clUnitFilter'),['1','2','3','4','5'],unitLabel,us,'全部單元');
         }
         function filtered(){
           var q=$('clSearch').value.trim().toLowerCase(),b=$('clBookFilter').value,u=$('clUnitFilter').value;
@@ -3521,23 +3536,32 @@ body>header,body>main,.crop-topbar{max-width:100%}
             return true})}
         function updateStats(list){
           var known=0,unknown=0;indexList.forEach(function(r){
-            if(typeof r.size==='number')known+=r.size;else unknown++});
+            if(typeof r.size==='number'&&r.size>0)known+=r.size;else unknown++});
           var selN=Object.keys(selected).filter(function(id){return selected[id]}).length;
-          var practiceN=indexList.filter(isPracticeRec).length;
+          var shown=Math.min(visibleCount,list.length);
           $('clStats').textContent=indexLoaded?
-            ('圖庫共 '+indexList.length+' 張（綜合活動 '+practiceN+' 張，目前顯示 '+list.length+' 張），約 '+fmtSize(known)+
-             (unknown?'（不含 '+unknown+' 張舊圖：舊資料沒有大小紀錄）':'')+'；已勾選 '+selN+' 張。'):
-            '尚未載入圖庫清單，請按「重新整理圖庫」。';
+            ('圖庫共 '+indexList.length+' 張・符合 '+list.length+' 張・已顯示 '+shown+' 張'+
+             (selN?'・已勾選 '+selN+' 張':'')+
+             (known>0?'・已知大小約 '+fmtSize(known)+(unknown?'（舊圖未記錄大小）':''):'')+'。'):
+            '尚未載入圖庫清單。';
           $('clZipBtn').disabled=selN===0;
           $('clZipBtn').textContent='勾選打包 ZIP（'+selN+'張）';
+          var remain=Math.max(0,list.length-shown);
+          $('clMoreWrap').hidden=!libraryOpen||remain===0;
+          $('clMoreBtn').textContent='顯示更多（還有 '+remain+' 張）';
         }
         function renderLibrary(){
-          var list=filtered(),grid=$('clGrid');grid.innerHTML='';
+          var grid=$('clGrid');
+          $('clCollapsed').hidden=libraryOpen;
+          $('clLibraryBody').hidden=!libraryOpen;
+          if(!libraryOpen){grid.innerHTML='';if(observer)observer.disconnect();
+            $('clMoreWrap').hidden=true;return}
+          var list=filtered();grid.innerHTML='';
           if(observer)observer.disconnect();
           if(indexLoaded&&!list.length)grid.innerHTML='<p class="cl-note">沒有符合條件的圖片。'+
             '可能是這個冊別／單元尚無圖片，或圖片名稱與教材詞彙名稱未對應（舊圖沒有分類時，靠名稱對照教材詞彙表推定）。'+
             '可以清除搜尋、改選「全部」，或在圖上按「改名／分類」補上正確詞彙名稱與分類。</p>';
-          list.forEach(function(rec){
+          list.slice(0,visibleCount).forEach(function(rec){
             var card=document.createElement('div');card.className='cl-card';card.dataset.id=rec.id;
             var names=namesOf(rec);
             card.innerHTML='<div class="cl-imgwrap"><span class="cl-imgph">圖片載入中…</span></div>'+
@@ -3562,12 +3586,13 @@ body>header,body>main,.crop-topbar{max-width:100%}
           observer=new IntersectionObserver(function(entries){
             entries.forEach(function(en){if(!en.isIntersecting)return;observer.unobserve(en.target);
               var id=en.target.dataset.id,wrap=en.target.querySelector('.cl-imgwrap');
-              fetchData(id).then(function(url){
+              queueThumb(function(){return fetchData(id).then(function(url){
+                if(!wrap.isConnected)return;
                 if(!url){wrap.innerHTML='<span class="cl-imgph">尚無圖片資料</span>';return}
                 var img=document.createElement('img');img.alt='';img.loading='lazy';img.decoding='async';
                 img.onerror=function(){wrap.innerHTML='<span class="cl-imgph">圖片無法顯示</span>'};img.src=url;
                 wrap.innerHTML='';wrap.appendChild(img);
-              }).catch(function(){wrap.innerHTML='<span class="cl-imgph">圖片載入失敗</span>'})});
+              }).catch(function(){if(wrap.isConnected)wrap.innerHTML='<span class="cl-imgph">圖片載入失敗</span>'})})});
           },{rootMargin:'200px'});
           grid.querySelectorAll('.cl-card').forEach(function(c){observer.observe(c)});
           updateStats(list);
@@ -3875,16 +3900,18 @@ body>header,body>main,.crop-topbar{max-width:100%}
             .catch(function(err){showMsg('刪除失敗',err.message)});
         }
 
+        function resetAndRender(){visibleCount=24;if(libraryOpen)renderLibrary()}
         ['clSearch','clBookFilter','clUnitFilter','clCategoryFilter','clSectionFilter'].forEach(function(id){
-          $(id).addEventListener('input',renderLibrary);$(id).addEventListener('change',renderLibrary)});
-        $('clRefreshBtn').addEventListener('click',function(){
+          $(id).addEventListener('input',resetAndRender);$(id).addEventListener('change',resetAndRender)});
+        $('clMoreBtn').addEventListener('click',function(){visibleCount+=24;renderLibrary()});
+        function openLibrary(){
+          libraryOpen=true;visibleCount=24;renderLibrary();
           $('clStats').textContent='正在載入圖庫清單…';
+          loadIndex().catch(function(err){$('clStats').textContent='圖庫清單載入失敗：'+err.message+'。請確認網路後再按重新整理。'})}
+        $('clOpenBtn').addEventListener('click',openLibrary);
+        $('clRefreshBtn').addEventListener('click',function(){
+          libraryOpen=true;$('clStats').textContent='正在載入圖庫清單…';
           loadIndex().catch(function(err){$('clStats').textContent='圖庫清單載入失敗：'+err.message+'。請確認網路後再按重新整理。'})});
-        /* 圖庫區塊捲到附近才第一次讀 index，不拖慢裁切 */
-        var sectionObs=new IntersectionObserver(function(en){
-          if(en[0].isIntersecting&&!indexLoaded){sectionObs.disconnect();$('clRefreshBtn').click()}
-        },{rootMargin:'300px'});
-        sectionObs.observe($('cloud-library'));
         buildFilterOptions();renderLibrary();
 
         window.__clSyncCrop=function(count){var b=$('clUploadBtn');if(b)b.disabled=count===0};
@@ -3898,7 +3925,9 @@ body>header,body>main,.crop-topbar{max-width:100%}
           getCropped:function(){return croppedItems},setBaseName:function(v){uploadedBaseName=v},
           openImageEditor:openImageEditor,saveImageEdit:saveImageEdit,
           applyPractice:applyPractice,isPracticeRec:isPracticeRec,practiceLabel:practiceLabel,
-          setIndex:function(list){indexList=list;indexLoaded=true;buildFilterOptions();renderLibrary()},
+          setIndex:function(list){indexList=list;indexLoaded=true;libraryOpen=true;visibleCount=24;buildFilterOptions();renderLibrary()},
+          openLibrary:openLibrary,isLibraryOpen:function(){return libraryOpen},
+          getVisibleCount:function(){return visibleCount},
           getImgEditor:function(){return imgEd},renderImgOutput:ieRenderOutput};
         })();
     </script>
