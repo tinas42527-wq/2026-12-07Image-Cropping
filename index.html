@@ -423,6 +423,27 @@ html[data-cropbgpalette="page"][data-cropbgdir="diag"]{--ubdir:160deg}
 @media(prefers-reduced-motion:reduce){html[data-cropbgdir="auto"] body::before{animation:none!important}}
 @media(max-width:640px){.crop-bgbtn{font-size:12.5px;padding:5px 9px}}
 </style>
+<style id="crop-layout-fix-20261227">/* 手機版面溢出修正（2026-12-27）：頂部工具列三個控制項原本 shrink-0 不收縮，手機寬度下整列超出畫面、左側被裁切且頁面可橫向捲動。改為標題一列、控制項一列三欄等比分配，全部收進畫面內；桌機版面不變，裁切邏輯/模式/紅色裁切框不變 */
+html,body{max-width:100%;overflow-x:hidden}
+@supports(overflow:clip){html,body{overflow-x:clip}}
+body>header,body>main,.crop-topbar{max-width:100%}
+body>header>div{box-sizing:border-box;width:100%}
+@media(max-width:639px){
+body>header{position:relative}
+body>header>div{height:auto!important;flex-wrap:wrap;padding:10px 12px;row-gap:8px}
+body>header>div>div:first-child{flex:1 1 100%;min-width:0}
+body>header>div>div:last-child{flex:1 1 100%;width:100%;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.8fr) minmax(0,1.45fr);gap:6px}
+body>header>div>div:last-child>*{min-width:0;width:100%;margin-left:0!important;justify-content:center;padding-left:5px;padding-right:5px;font-size:12.5px!important;white-space:nowrap}
+#crop-mode-select{text-overflow:ellipsis}
+body>header>div>div:last-child svg{width:14px;height:14px}
+#toolbar>div:first-child>div:first-child{min-width:0!important}
+#toolbar select,#toolbar input{max-width:100%}
+}
+@media(max-width:359px){
+body>header>div>div:last-child{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+#download-zip-btn{grid-column:1/-1}
+}
+</style>
 </head>
 <body class="text-slate-800 antialiased"><div class="crop-topbar"><a href="https://tinas42527-wq.github.io/2026-12-22-festival-sign-language/portal.html" style="display:inline-flex;align-items:center;align-self:flex-start;margin:10px 14px 2px;padding:5px 11px;border:1px solid #bcd8c8;border-radius:999px;background:rgba(255,255,255,.92);color:#2e7d5b;font-family:'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;font-size:13.5px;font-weight:700;line-height:1.35;text-decoration:none;box-shadow:0 3px 10px rgba(70,110,160,.08);position:relative;z-index:50">←回總入口</a><button type="button" class="crop-bgbtn" id="cropBgBtn" aria-label="背景漸層顏色與方向" title="背景顏色／方向" aria-haspopup="menu" aria-expanded="false"><span id="cropBgLabel">🎨背景</span><span class="caret">▼</span></button></div><div class="crop-bgmenu" id="cropBgMenu" role="menu" aria-label="背景漸層顏色與方向"><div class="mgh">背景顏色</div><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="palette" data-mode="page"><span class="chk">✓</span><span class="sw" style="background:linear-gradient(90deg,#f0f3fe,#e2e9fb,#c7d4f5)"></span>🎨 本頁色系</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="palette" data-mode="rainbow"><span class="chk">✓</span><span class="sw" style="background:linear-gradient(90deg,#dff7e8,#e3f0fc,#fde8f1,#fdf3d7,#e9e2fb)"></span>🌈 浪漫彩虹</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="palette" data-mode="mint"><span class="chk">✓</span><span class="sw" style="background:linear-gradient(90deg,#dcf7e8,#fdf6da,#d3ecfb)"></span>🌿 薄荷清晨</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="palette" data-mode="dream"><span class="chk">✓</span><span class="sw" style="background:linear-gradient(90deg,#e2ecfd,#e9e2fb,#fde8f1)"></span>💜 藍紫夢境</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="palette" data-mode="sunset"><span class="chk">✓</span><span class="sw" style="background:linear-gradient(90deg,#fdf3d7,#fdeeda,#f3eafd)"></span>🌇 奶油暖陽</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="palette" data-mode="ocean"><span class="chk">✓</span><span class="sw" style="background:linear-gradient(90deg,#dcf7ec,#d9f0fb,#e2ecfd)"></span>🌊 綠藍清新</button><div class="msep"></div><div class="mgh">漸層方向</div><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="dir" data-mode="auto"><span class="chk">✓</span>🔄 自動流動</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="dir" data-mode="diag"><span class="chk">✓</span>↘ 左上 → 右下</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="dir" data-mode="diag2"><span class="chk">✓</span>↙ 右上 → 左下</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="dir" data-mode="horiz"><span class="chk">✓</span>→ 左 → 右</button><button type="button" class="mopt" role="menuitemradio" aria-checked="false" data-kind="dir" data-mode="vert"><span class="chk">✓</span>↓ 上 → 下</button><p class="mnote">顏色與方向選好會自動保存，下次打開還是這個背景（保存在這台裝置）。</p></div>
 
