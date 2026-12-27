@@ -630,9 +630,14 @@ body>header,body>main,.crop-topbar{max-width:100%}
 #practice-bar{display:none;margin:0 auto 18px;max-width:80rem;background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(232,244,253,.95));border:1px solid #cfe2f2;border-radius:20px;padding:14px 16px;box-shadow:0 10px 28px rgba(47,93,143,.10);box-sizing:border-box}
 #practice-bar.open{display:block}
 #practice-bar h2{margin:0 0 4px;font-size:18px;color:#333876}
-.pr-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;box-sizing:border-box}
-.pr-note{flex:1 1 320px;margin:0;line-height:1.6}
-.pr-field.pr-ratio{flex:0 1 180px}
+.pr-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:6px;box-sizing:border-box}
+.pr-note{flex:1 1 300px;margin:0;line-height:1.6}
+.pr-target{display:flex;align-items:end;gap:6px;flex:0 1 330px;min-width:0}
+.pr-target-label{flex:0 0 auto;padding-bottom:8px;font-size:14px;font-weight:900;color:#333876;white-space:nowrap}
+.pr-target .pr-field{flex:1 1 0}
+.pr-field.pr-ratio{flex:0 1 150px}
+#prDetectNote{flex:1 1 100%;margin:0;font-size:13px;line-height:1.55;color:#64748b}
+#prDetectNote.warn{color:#9a3412;font-weight:800}
 .pr-field{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:800;color:#2f5d8f;min-width:0;flex:1 1 118px}
 .pr-field select,.pr-field input{height:34px;min-height:34px;border:1px solid #b9d4ea;border-radius:999px;background:#fff;color:#363d48;padding:0 12px;font-size:14px;box-sizing:border-box;min-width:0;width:100%;font-family:inherit}
 .cl-applywrap{display:flex;gap:7px;align-items:flex-start;margin-top:8px;font-size:13.5px;font-weight:800;color:#2f5d8f;cursor:pointer;line-height:1.5}
@@ -641,8 +646,10 @@ body>header,body>main,.crop-topbar{max-width:100%}
 @media(max-width:640px){
  #practice-bar{padding:13px}
  .pr-note{flex:1 1 100%}
+ .pr-target{flex:1 1 100%}
+ .pr-target-label{padding-bottom:7px}
  .pr-field.pr-ratio{flex:1 1 100%}
- .pr-field select,.pr-field input{height:32px;min-height:32px;font-size:13.5px}
+ .pr-field select,.pr-field input{height:32px;min-height:32px;font-size:13.5px;padding:0 8px}
  .pr-field input[type=number]{font-size:16px}
 }
 </style>
@@ -768,14 +775,27 @@ body>header,body>main,.crop-topbar{max-width:100%}
     <!-- 主要內容區 -->
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
-        <!-- 綜合活動圖片模式（2026-12-27 簡化：冊別/單元/段落全自動偵測，不再手選） -->
+        <!-- 綜合活動圖片模式（2026-12-28：冊別/單元可手動指定，段落仍自動） -->
         <section id="practice-bar" aria-label="綜合活動圖片設定">
             <h2>🖼️ 綜合活動圖片模式</h2>
             <div class="pr-controls">
-                <p class="cl-note pr-note">上傳 PDF 後自動偵測冊別與單元，只顯示「對話練習」到「聾人文化」之間的插圖，每單元 3 張自動命名（對話練習一／對話練習二／看圖說故事），名稱可改。</p>
+                <p class="cl-note pr-note">只顯示「對話練習」到「聾人文化」之間的插圖，每單元 3 張自動命名（對話練習一／對話練習二／看圖說故事）。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
+                <div class="pr-target" aria-label="上傳目標">
+                    <span class="pr-target-label">上傳到：</span>
+                    <label class="pr-field">冊別<select id="prBook" aria-label="上傳到第幾冊">
+                        <option value="" selected>自動偵測</option>
+                        <option value="7">第7冊</option><option value="8">第8冊</option>
+                        <option value="9">第9冊</option><option value="10">第10冊</option></select></label>
+                    <label class="pr-field">單元<select id="prUnit" aria-label="上傳到第幾單元">
+                        <option value="" selected>自動偵測</option>
+                        <option value="1">單元1</option><option value="2">單元2</option>
+                        <option value="3">單元3</option><option value="4">單元4</option>
+                        <option value="5">單元5</option></select></label>
+                </div>
                 <label class="pr-field pr-ratio">裁切比例<select id="prRatio">
                     <option value="4:3" selected>4:3（預設）</option><option value="16:9">16:9</option>
                     <option value="1:1">方形 1:1</option><option value="free">自由</option></select></label>
+                <p id="prDetectNote" role="status">尚未上傳：可先手動指定冊別／單元，或保持自動偵測。</p>
             </div>
         </section>
 
@@ -1874,10 +1894,11 @@ body>header,body>main,.crop-topbar{max-width:100%}
             const el=document.getElementById('prRatio');
             return (el&&el.value)||'4:3';
         }
-        /* 冊別/單元自動偵測（2026-12-27）：不再手選，避免選擇列與實際 PDF 脫節。
-           冊別：檔名優先，其次 PDF 文字中最常出現的「第X冊」；
+        /* 冊別/單元偵測（2026-12-28 修正誤判）：偵測只當預設，老師可在「上傳到」手動改。
+           冊別權重：檔名最高，其次前幾頁標題頁/短標題行；內文長句引用（如提到第9冊）
+           只給低分且同頁不重複計分，避免內文引用蓋過真正冊別。分數低或接近時標 uncertain 提示確認。
            單元：每個對話練習區間往前找最近的「單元X／第X單元」標題，
-           找不到時用第一個偵測到的單元依區間順序遞增；全找不到回空字串，名稱可手改。 */
+           找不到時用第一個偵測到的單元依區間順序遞增；全找不到回空字串。 */
         const PRACTICE_CN_NUM={'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
         function practiceNumToken(tok){
             if(!tok)return null;
@@ -1901,28 +1922,57 @@ body>header,body>main,.crop-topbar{max-width:100%}
             const n=practiceNumToken(m[1]);
             return (n>=1&&n<=12)?n:null;
         }
+        function practiceBooksInText(text){
+            const out=[];const re=/第\s*(\d{1,2}|[一二三四五六七八九十]{1,2})\s*冊/g;let m;
+            while((m=re.exec(text||''))){const n=practiceNumToken(m[1]);if(n>=1&&n<=20)out.push(n)}
+            return out;
+        }
         function detectPracticeBookUnit(textByPage,numPages,filename,ranges){
-            let book=practiceBookFromText(filename||'');
-            const bookVotes={},unitHits=[]; /* unitHits:{pos,unit} */
+            const scores={},sources={},unitHits=[];
+            const addScore=(book,score,source)=>{
+                if(!book)return;
+                if(score>(scores[book]||0)){scores[book]=score;if(source)sources[book]=source}
+                else scores[book]=(scores[book]||0)+Math.min(2,score*0.05);
+            };
+            /* 檔名權重最高：老師命名的檔案通常就是冊別；多個不同冊別同時出現則不確定 */
+            const fileBooks=[...new Set(practiceBooksInText(filename||''))];
+            if(fileBooks.length===1)addScore(fileBooks[0],100,'filename');
+            else fileBooks.forEach(b=>addScore(b,35,'filename'));
             for(let pageNum=1;pageNum<=numPages;pageNum++){
+                const pageBest={}; /* 同頁同冊只取最高一行，避免內文反覆引用累計 */
                 for(const line of practiceHeadingLines(textByPage[pageNum]||[])){
-                    const b=practiceBookFromText(line.text);
-                    if(b)bookVotes[b]=(bookVotes[b]||0)+1;
+                    const books=[...new Set(practiceBooksInText(line.text))];
+                    if(books.length){
+                        const t=(line.text||'').replace(/[\s　]/g,'');
+                        const headingLike=t.length<=22;
+                        const nearTop=line.cy<0.22;
+                        const bigText=(line.fontSize||0)>=28;
+                        let w=1; /* 內文長句引用 */
+                        if(pageNum<=2&&headingLike)w=60;       /* 封面/標題頁 */
+                        else if(pageNum<=5&&headingLike)w=30;  /* 前置頁標題 */
+                        else if(headingLike&&nearTop)w=12;     /* 頁首短標題 */
+                        else if(headingLike)w=5;
+                        if(bigText&&headingLike)w*=1.5;
+                        if(books.length>1)w=Math.min(w,3);     /* 一行提多冊多半是引用比較 */
+                        for(const b of books)pageBest[b]=Math.max(pageBest[b]||0,w);
+                    }
                     const u=practiceUnitFromText(line.text);
                     if(u)unitHits.push({pos:pageNum+line.cy,unit:u});
                 }
+                for(const [b,w] of Object.entries(pageBest))addScore(+b,w,pageNum<=2?'title':'text');
             }
-            if(!book){
-                const top=Object.entries(bookVotes).sort((a,b)=>b[1]-a[1])[0];
-                book=top?parseInt(top[0],10):'';
-            }
+            const ranked=Object.entries(scores).map(([b,v])=>[+b,v]).sort((a,b)=>b[1]-a[1]);
+            let book=ranked.length?ranked[0][0]:'';
+            const topScore=ranked.length?ranked[0][1]:0;
+            const secondScore=ranked.length>1?ranked[1][1]:0;
+            let uncertain=!book||topScore<15||(secondScore>=topScore*0.6&&topScore-secondScore<12);
+            if(book&&(book<7||book>10)){uncertain=true;book=''} /* 綜合活動只上傳第7–10冊 */
             unitHits.sort((a,b)=>a.pos-b.pos);
             const rangeList=(ranges&&ranges.length)?ranges:[null];
-            let firstUnit=null;
+            let firstUnit=null,unitUncertain=false;
             const units=rangeList.map((range,idx)=>{
                 let unit=null;
                 if(range){
-                    /* 區間開始往前最近的單元標題（不跨上一個區間結束） */
                     const floor=idx>0&&rangeList[idx-1]?rangeList[idx-1].endPos:0;
                     const before=unitHits.filter(h=>h.pos<range.startPos&&h.pos>floor);
                     if(before.length)unit=before[before.length-1].unit;
@@ -1934,11 +1984,14 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     unit=unitHits[0].unit;
                 }
                 if(unit&&firstUnit===null)firstUnit=unit;
+                if(!unit)unitUncertain=true;
                 return unit;
             });
-            /* 沒偵測到的區間：有第一單元就依序遞增，否則留空手改 */
             const filled=units.map((u,idx)=>u||(firstUnit?firstUnit+idx:''));
-            return {book:book||'',units:filled};
+            if(!firstUnit)unitUncertain=true;
+            return {book:book||'',units:filled,uncertain:uncertain||unitUncertain,
+                bookUncertain:uncertain,unitUncertain:unitUncertain,
+                bookScores:Object.fromEntries(ranked),bookSource:sources[book]||''};
         }
         const PRACTICE_AUTO_SECTIONS=['dialogue1','dialogue2','story'];
         function practiceAutoName(book,unit,section,index){
@@ -1946,6 +1999,112 @@ body>header,body>main,.crop-topbar{max-width:100%}
             const sec=PRACTICE_SECTIONS[section]||PRACTICE_SECTIONS.dialogue1;
             return `綜合活動${sec.label}第${index}題`;
         }
+        /* 上傳目標（2026-12-28）：偵測只當預設，老師改冊別/單元立即同步所有卡片。
+           手動指定後，之後上傳 PDF 不再被偵測覆蓋（改回「自動偵測」才恢復）。 */
+        const practiceTargetManual={book:false,unit:false};
+        let practiceLastDetected=null;
+        function practiceTargetEls(){
+            return {book:document.getElementById('prBook'),unit:document.getElementById('prUnit'),
+                note:document.getElementById('prDetectNote')};
+        }
+        function practiceResolvedTarget(){
+            const els=practiceTargetEls();
+            const det=practiceLastDetected||window.__practiceDetected||{};
+            const first=croppedItems.find(i=>i.practice);
+            return {
+                book:(els.book&&els.book.value)?+els.book.value:(det.book||(first?first.practice.book:'')||''),
+                unit:(els.unit&&els.unit.value)?+els.unit.value:
+                    ((det.units&&det.units[0])||(first?first.practice.unit:'')||'')
+            };
+        }
+        function practiceTargetNote(){
+            const els=practiceTargetEls();if(!els.note)return;
+            const t=practiceResolvedTarget();
+            const det=practiceLastDetected;
+            let msg='',warn=false;
+            if(t.book&&t.unit){
+                const how=(practiceTargetManual.book||practiceTargetManual.unit)?'已手動指定':'自動偵測';
+                msg=`上傳目標：第${t.book}冊 單元${t.unit}（${how}）。改冊別／單元會立即同步所有卡片檔名。`;
+                if(det&&det.uncertain&&!(practiceTargetManual.book&&practiceTargetManual.unit)){
+                    msg+=` ⚠ 偵測不確定（可能抓到內文提到的冊別），上傳前請確認是不是第${t.book}冊單元${t.unit}。`;
+                    warn=true;
+                }
+            }else if(det){
+                msg='⚠ 偵測不到冊別／單元，請在「上傳到」手動指定第幾冊、單元幾，再存到雲端圖庫。';
+                warn=true;
+            }else{
+                msg='尚未上傳：可先手動指定冊別／單元，或保持自動偵測。';
+            }
+            els.note.textContent=msg;
+            els.note.classList.toggle('warn',warn);
+        }
+        function applyPracticeTargetToItems(book,unit){
+            if(!book&&!unit)return 0;
+            let changed=0;
+            for(const item of croppedItems){
+                if(!item.practice)continue;
+                const pr=item.practice;
+                const oldAuto=practiceAutoName(pr.book,pr.unit,pr.section,pr.index);
+                if(book)pr.book=+book;
+                if(unit){
+                    const offset=(pr.unitOffset!=null)?pr.unitOffset:0;
+                    pr.unit=+unit+offset;
+                }
+                item.unit=pr.unit||0;
+                const newAuto=practiceAutoName(pr.book,pr.unit,pr.section,pr.index);
+                if(item.name===oldAuto||item.name===item.defaultName){
+                    item.name=newAuto;
+                }else{
+                    /* 老師手改過的名稱只換冊別/單元前綴，保留後面自訂文字 */
+                    item.name=item.name.replace(/^第\d+冊單元\d+/,
+                        (pr.book&&pr.unit)?`第${pr.book}冊單元${pr.unit}`:'');
+                }
+                item.defaultName=newAuto;
+                changed++;
+            }
+            if(changed){
+                const units=[...new Set(croppedItems.filter(i=>i.practice).map(i=>i.practice.unit))];
+                window.__practiceDetected=Object.assign({},window.__practiceDetected||{},
+                    {book:book||(window.__practiceDetected||{}).book||'',units:units});
+                if(window.__practicePending){
+                    if(book)window.__practicePending.book=+book;
+                    if(unit)window.__practicePending.unit=+unit+(window.__practicePending.unitOffset||0);
+                }
+                rebuildUnitFilterOptions();
+                renderGallery();
+                const t=practiceResolvedTarget();
+                if(t.book&&t.unit&&typeof extractSummary!=='undefined')
+                    extractSummary.textContent=`綜合活動情境圖 ${croppedItems.filter(i=>i.practice).length} 張（上傳目標第${t.book}冊單元${t.unit}，每單元依序對話練習一／對話練習二／看圖說故事）`;
+            }
+            practiceTargetNote();
+            return changed;
+        }
+        function syncPracticeTargetFromDetection(detect){
+            practiceLastDetected=detect||null;
+            const els=practiceTargetEls();
+            if(els.book&&!practiceTargetManual.book)
+                els.book.value=(detect&&detect.book>=7&&detect.book<=10)?String(detect.book):'';
+            if(els.unit&&!practiceTargetManual.unit){
+                const u=detect&&detect.units&&detect.units[0];
+                els.unit.value=(u>=1&&u<=5)?String(u):'';
+            }
+            practiceTargetNote();
+            return practiceResolvedTarget();
+        }
+        function onPracticeTargetChange(kind){
+            const els=practiceTargetEls();
+            const el=kind==='book'?els.book:els.unit;
+            practiceTargetManual[kind]=!!(el&&el.value);
+            const t=practiceResolvedTarget();
+            /* 改回自動偵測：套用偵測值；手動指定：套用指定值。兩者都同步卡片。 */
+            applyPracticeTargetToItems(t.book,t.unit);
+            practiceTargetNote();
+        }
+        (function bindPracticeTarget(){
+            const els=practiceTargetEls();
+            if(els.book)els.book.addEventListener('change',()=>onPracticeTargetChange('book'));
+            if(els.unit)els.unit.addEventListener('change',()=>onPracticeTargetChange('unit'));
+        })();
         function isPracticeMode(){
             const sel=document.getElementById('crop-mode-select');
             return !!(sel&&sel.value==='practice');
@@ -1996,7 +2155,9 @@ body>header,body>main,.crop-topbar{max-width:100%}
             return lines.map(l=>({
                 text:l.items.slice().sort((a,b)=>a.cx-b.cx).map(i=>i.str).join('')
                     .replace(/[\s　【】\[\]（）()：:、，。．.]/g,''),
-                y0:l.y0,y1:l.y1,cy:l.cy
+                y0:l.y0,y1:l.y1,cy:l.cy,
+                x0:Math.min(...l.items.map(i=>i.x0==null?i.cx:i.x0)),
+                fontSize:Math.max(...l.items.map(i=>i.fontSize||0))
             }));
         }
         function findPracticeRanges(textByPage,numPages){
@@ -2139,7 +2300,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             return {picked,excluded:Math.max(0,total-picked.length),found:total};
         }
 
-        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul};
+        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul,applyTarget:applyPracticeTargetToItems,resolvedTarget:practiceResolvedTarget,syncTargetFromDetection:syncPracticeTargetFromDetection,targetManual:practiceTargetManual};
 
         // 綁定上傳事件
         fileInputTop.addEventListener('change', handleFileSelect);
@@ -2235,10 +2396,20 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     practiceExcludedCount += allCandidates.length - inRange.length;
                     const ranges = (practiceRangeInfo.ranges.length)
                         ? practiceRangeInfo.ranges : [null];
-                    /* 冊別/單元全自動偵測（檔名+PDF文字），每單元3張依序對話一/對話二/看圖說故事 */
+                    /* 冊別/單元偵測只當預設；老師已手動指定「上傳到」時以指定為準，不被偵測覆蓋 */
                     const practiceDetect = detectPracticeBookUnit(
                         pageTextItems, pdfDoc.numPages, file.name, practiceRangeInfo.ranges);
-                    window.__practiceDetected = practiceDetect;
+                    const practiceTarget = syncPracticeTargetFromDetection(practiceDetect);
+                    const practiceBaseUnit = practiceTarget.unit||'';
+                    const practiceDetectedBaseUnit = (practiceDetect.units&&practiceDetect.units[0])||'';
+                    window.__practiceDetected = Object.assign({},practiceDetect,{
+                        book:practiceTarget.book||practiceDetect.book||'',
+                        units:practiceDetect.units.map((u,idx)=>{
+                            if(!practiceBaseUnit)return u||'';
+                            const offset=(u&&practiceDetectedBaseUnit)?u-practiceDetectedBaseUnit:idx;
+                            return practiceBaseUnit+offset;
+                        })});
+                    if(!practiceTarget.unit)window.__practiceDetected.units=practiceDetect.units;
                     ranges.forEach((range, rangeIdx) => {
                         const group = range
                             ? inRange.filter(c => {
@@ -2253,8 +2424,12 @@ body>header,body>main,.crop-topbar{max-width:100%}
                             (practiceBlocksByPage[c.pageNum] =
                                 practiceBlocksByPage[c.pageNum] || [])
                                 .push({name:'', box:c.box, nameSource:'none',
-                                    practice:{book:practiceDetect.book,
-                                        unit:practiceDetect.units[rangeIdx]||'',
+                                    practice:{book:practiceTarget.book||practiceDetect.book||'',
+                                        unit:window.__practiceDetected.units[rangeIdx]||'',
+                                        unitOffset:(window.__practiceDetected.units[rangeIdx]&&practiceBaseUnit)
+                                            ?window.__practiceDetected.units[rangeIdx]-practiceBaseUnit:rangeIdx,
+                                        detectedBook:practiceDetect.book||'',
+                                        detectedUnit:practiceDetect.units[rangeIdx]||'',
                                         section:section, index:1}});
                         });
                     });
@@ -2284,7 +2459,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
                         let itemBox = [...block.box];
                         let practiceMeta = null;
                         if (practiceMode) {
-                            /* 綜合活動：冊別/單元/段落全依偵測，名稱自動帶入（可手改） */
+                            /* 綜合活動：冊別/單元依「上傳到」目標（偵測預設、可手動改），段落自動，名稱自動帶入（可手改） */
                             practiceMeta = block.practice || {book:'',unit:'',section:'dialogue1',index:1};
                             finalName = practiceAutoName(practiceMeta.book,practiceMeta.unit,
                                 practiceMeta.section,practiceMeta.index);
@@ -2333,14 +2508,15 @@ body>header,body>main,.crop-topbar{max-width:100%}
                             + (croppedItems.length < practiceExpected
                                 ? ` 本次只偵測到 ${croppedItems.length} 張（每單元應有 3 張），不足的請用「新增詞彙框」手動框選補齊。`
                                 : '');
-                        const detectNote = (window.__practiceDetected&&window.__practiceDetected.book)
-                            ? `偵測為第${window.__practiceDetected.book}冊${window.__practiceDetected.units.filter(Boolean).length?'單元'+window.__practiceDetected.units.filter(Boolean).join('、'):''}，`
-                            : '未偵測到冊別/單元，名稱與分類可在卡片或存圖庫預覽手改，';
+                        const practiceTargetNow = practiceResolvedTarget();
+                        const detectNote = (practiceTargetNow.book&&practiceTargetNow.unit)
+                            ? `上傳目標第${practiceTargetNow.book}冊單元${practiceTargetNow.unit}${(practiceTargetManual.book||practiceTargetManual.unit)?'（手動指定）':(practiceLastDetected&&practiceLastDetected.uncertain?'（⚠偵測不確定，請確認冊別）':'（自動偵測）')}，`
+                            : '未偵測到冊別/單元，請在上方「上傳到」手動指定，';
                         extractSummary.textContent = croppedItems.length
                             ? `綜合活動情境圖 ${croppedItems.length} 張（${detectNote}每單元依序對話練習一／對話練習二／看圖說故事）`
                             : `共 ${pdfDoc.numPages} 頁，區間內未偵測到圖塊（可使用「新增詞彙框」手動框選）`;
                         showStatusBanner(croppedItems.length&&practiceRangeInfo.found?'success':'info', croppedItems.length
-                            ? `已裁切 ${croppedItems.length} 張綜合活動情境圖。${rangeNote}名稱已依偵測自動帶入，點圖片可用紅框拖曳微調，確認後按「存到雲端圖庫」。`
+                            ? `已裁切 ${croppedItems.length} 張綜合活動情境圖。${rangeNote}${detectNote}冊別/單元不對就改上方「上傳到」，卡片檔名會立即同步。確認後按「存到雲端圖庫」。`
                             : `已載入「${file.name}」（共 ${pdfDoc.numPages} 頁），區間內未自動偵測到圖塊。${rangeNote}`);
                     } else if (croppedItems.length === 0) {
                         extractSummary.textContent = `共 ${pdfDoc.numPages} 頁（可使用右側「新增詞彙框」）`;
@@ -3151,17 +3327,17 @@ body>header,body>main,.crop-topbar{max-width:100%}
 
                 let defaultNewBox = [0.05, 0.14, 0.45, 0.38];
                 if (practiceMode) {
-                    /* 手動補框：沿用偵測到的冊別/單元，補第一個缺的段落（對話一→對話二→看圖說故事） */
-                    const det = window.__practiceDetected || {book:'',units:[]};
+                    /* 手動補框：沿用「上傳到」目標冊別/單元，補第一個缺的段落（對話一→對話二→看圖說故事） */
+                    const target = practiceResolvedTarget();
                     const existing = croppedItems.filter(i=>i.practice);
-                    const book = (existing[0]&&existing[0].practice.book) || det.book || '';
-                    const unit = (existing[0]&&existing[0].practice.unit) || det.units[0] || '';
+                    const book = target.book || (existing[0]&&existing[0].practice.book) || '';
+                    const unit = target.unit || (existing[0]&&existing[0].practice.unit) || '';
                     const sameUnit = existing.filter(i=>String(i.practice.book)===String(book)&&String(i.practice.unit)===String(unit));
                     let section = PRACTICE_AUTO_SECTIONS.find(sec=>!sameUnit.some(i=>i.practice.section===sec)) || 'story';
                     const used = sameUnit.filter(i=>i.practice.section===section).map(i=>i.practice.index);
                     let nextIdx = 1;
                     while (used.includes(nextIdx)) nextIdx++;
-                    window.__practicePending = {book:book,unit:unit,section:section,index:nextIdx};
+                    window.__practicePending = {book:book,unit:unit,unitOffset:0,section:section,index:nextIdx};
                     modalVocabNameInput.value = practiceAutoName(book,unit,section,nextIdx);
                     document.getElementById('modal-vocab-unit').value = String(unit||0);
                     defaultNewBox = practiceRatioBox([0.08,0.12,0.84,0.63],targetPage,currentPracticeRatio());
@@ -3853,10 +4029,10 @@ body>header,body>main,.crop-topbar{max-width:100%}
             (modeSel&&modeSel.value==='practice'?'綜合活動圖片模式':'教育部教材模式');
           var practiceItems=items.filter(function(i){return i.practice});
           if(modeSel&&modeSel.value==='practice'&&window.__practice){
-            /* 無 metadata 的手動框：沿用已偵測冊別/單元，補缺的段落，不讀已移除的選擇列 */
-            var det=window.__practiceDetected||{book:'',units:[]};
-            var baseBook=(practiceItems[0]&&practiceItems[0].practice.book)||det.book||'';
-            var baseUnit=(practiceItems[0]&&practiceItems[0].practice.unit)||det.units[0]||'';
+            /* 無 metadata 的手動框：沿用「上傳到」目標冊別/單元，補缺的段落 */
+            var target=window.__practice.resolvedTarget();
+            var baseBook=target.book||(practiceItems[0]&&practiceItems[0].practice.book)||'';
+            var baseUnit=target.unit||(practiceItems[0]&&practiceItems[0].practice.unit)||'';
             items.forEach(function(i){if(!i.practice){
               var same=items.filter(function(x){return x.practice&&String(x.practice.book)===String(baseBook)&&String(x.practice.unit)===String(baseUnit)});
               var section=window.__practice.autoSections.find(function(sec){
