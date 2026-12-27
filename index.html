@@ -532,6 +532,22 @@ body>header,body>main,.crop-topbar{max-width:100%}
 #clCollapsed{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 #clCollapsed .cl-note{flex:1 1 220px;margin:0}
 #clMoreWrap{display:flex;justify-content:center;margin-top:14px}
+.cl-libhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.cl-libhead h2{flex:1 1 auto;min-width:0}
+.cl-switch{display:inline-flex;align-items:center;gap:8px;font-weight:800;color:#2f5d8f}
+.cl-switch .cl-track{width:46px;height:26px;border-radius:999px;border:1px solid #b9d4ea;background:#e8f1f8;position:relative;flex:0 0 auto;transition:background .15s}
+.cl-switch .cl-knob{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(38,48,80,.3);transition:left .15s}
+.cl-switch[aria-checked=true]{background:linear-gradient(135deg,#2e7d5b,#2f5d8f);color:#fff;border-color:#2e7d5b}
+.cl-switch[aria-checked=true] .cl-track{background:rgba(255,255,255,.35);border-color:rgba(255,255,255,.6)}
+.cl-switch[aria-checked=true] .cl-knob{left:22px}
+#cloud-library.cl-dragover{outline:3px dashed #2e7d5b;outline-offset:-6px}
+.cl-drop{border:2px dashed #b9d4ea;border-radius:16px;padding:12px;margin:10px 0;background:rgba(255,255,255,.65);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cl-drop .cl-note{flex:1 1 220px;margin:0}
+.cl-rowfields{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:6px;margin-top:8px}
+.cl-rowfields label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:800;color:#2f5d8f;min-width:0}
+.cl-rowfields input,.cl-rowfields select{height:32px;border:1px solid #b9d4ea;border-radius:10px;background:#fff;padding:0 8px;font-size:13.5px;box-sizing:border-box;min-width:0;font-family:inherit}
+.cl-badge.st-無法讀取{background:linear-gradient(135deg,#fde8e8,#fff1f1);color:#9a2b2b;border-color:#f0b9b9}
+@media(max-width:640px){.cl-rowfields input,.cl-rowfields select{font-size:16px}}
 #clMoreBtn{min-width:min(320px,100%)}
 #clGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
 .cl-card{background:#fff;border:1px solid #d7e6f3;border-radius:18px;overflow:hidden;min-width:0}
@@ -803,14 +819,19 @@ body>header,body>main,.crop-topbar{max-width:100%}
 
         <!-- 雲端詞彙圖庫瀏覽（2026-12-27） -->
         <section id="cloud-library" aria-label="雲端詞彙圖庫">
-            <h2>☁️ 雲端詞彙圖庫</h2>
-            <p class="cl-note">裁切好的詞彙圖存到這裡，教材會以詞彙名稱自動找到對應圖片，不必每冊重傳。總入口老師用，不給學生。</p>
-            <p class="cl-note" id="clLockState"></p>
+            <div class="cl-libhead"><h2>☁️ 雲端詞彙圖庫</h2>
+            <button type="button" class="cl-btn cl-switch" id="clToggleBtn" role="switch" aria-checked="false" aria-label="雲端圖庫開關"><span class="cl-track"><span class="cl-knob"></span></span><span id="clToggleText">關閉</span><span>雲端圖庫</span></button></div>
             <div id="clCollapsed">
-                <p class="cl-note">圖庫預設不載入，避免一打開就跑出全部圖片。需要找圖、改名或打包時再開啟。</p>
-                <button type="button" class="cl-btn primary" id="clOpenBtn">開啟雲端圖庫</button>
+                <p class="cl-note">圖庫預設關閉不載入，避免一打開就跑出全部圖片。開啟後可找圖、匯入 ZIP、改名或打包；關閉只收合畫面，不刪資料。總入口老師用，不給學生。</p>
             </div>
             <div id="clLibraryBody" hidden>
+            <p class="cl-note">裁切好的詞彙圖存到這裡，教材會以詞彙名稱自動找到對應圖片，不必每冊重傳。</p>
+            <p class="cl-note" id="clLockState"></p>
+            <div class="cl-drop" id="clZipDrop">
+                <p class="cl-note">已有裁切好的圖片 ZIP？可直接匯入：檔名當詞彙名稱，資料夾或綜合活動檔名會自動帶分類，存入前逐張預覽確認。</p>
+                <button type="button" class="cl-btn primary" id="clZipImportBtn">匯入圖片 ZIP</button>
+                <input type="file" id="clZipFile" accept=".zip,application/zip" hidden>
+            </div>
             <div class="cl-controls">
                 <input type="search" id="clSearch" placeholder="搜尋詞彙名稱、檔名或來源…" aria-label="搜尋圖庫">
                 <select id="clCategoryFilter" aria-label="分類篩選"><option value="__all">全部類型</option><option value="vocab">分類：詞彙</option><option value="practice">分類：綜合活動</option></select>
@@ -839,7 +860,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
         <button type="button" class="cl-btn primary" id="clPwSubmit">解鎖</button></div></div>
     </div>
     <div class="cl-modal" id="clUploadModal" role="dialog" aria-modal="true" aria-label="存到雲端圖庫">
-        <div class="cl-mbox"><h3>☁️ 存到雲端圖庫</h3>
+        <div class="cl-mbox"><h3 id="clUploadTitle">☁️ 存到雲端圖庫</h3>
         <p>逐張確認名稱與狀態後再上傳。圖片會先壓縮（最長邊約 900px、目標每張 ≤120KB）；同名圖預設不覆蓋，內容重複只合併名稱、不重複存大檔。取消不會寫入雲端。</p>
         <div class="cl-fields">
             <label class="cl-field">冊別（例：7）<input type="text" id="clBook" inputmode="numeric" placeholder="未分類"></label>
@@ -3277,14 +3298,22 @@ body>header,body>main,.crop-topbar{max-width:100%}
           return 'fnv:'+h1.toString(16)+'-'+h2.toString(16)+'-'+bytes.length})}
 
         /* ---- 上傳預覽 ---- */
-        var prepared=[];
+        var prepared=[],zipMeta=null;
+        function entryCategory(e){return e.practice?'practice':'vocab'}
+        function syncEntryPractice(e){
+          if(entryCategory(e)==='practice'){
+            e.practice=e.practice||{book:e.book||'',unit:e.unit||'',section:'dialogue1',index:1};
+            e.practice.book=parseNumOrStr(e.book);e.practice.unit=parseNumOrStr(e.unit);
+          }else e.practice=null;
+        }
         function missingFor(name){name=(name||'').trim();var out=[];
           Object.keys(MISSING).forEach(function(b){if(MISSING[b].indexOf(name)>=0)out.push('第'+b+'冊缺圖')});return out}
         function classifyAll(){
           var seenHash={},seenName={};
           prepared.forEach(function(e){
-            var name=(e.name||'').trim();e.missing=missingFor(name);e.dupRec=null;e.sameRec=null;
-            if(!name){e.status='名稱未填';e.checked=false}
+            var name=(e.name||'').trim();e.missing=e.practice?[]:missingFor(name);e.dupRec=null;e.sameRec=null;
+            if(e.broken){e.status='無法讀取';e.checked=false}
+            else if(!name){e.status='名稱未填';e.checked=false}
             else if(byHashFor(e)||seenHash[e.hash]){e.status='內容重複';e.dupRec=byHashFor(e)||seenHash[e.hash]}
             else if(byNameFor(e)||seenName[name]){e.status='同名已有圖';e.sameRec=byNameFor(e)||seenName[name]}
             else e.status='新圖';
@@ -3295,15 +3324,26 @@ body>header,body>main,.crop-topbar{max-width:100%}
           if(e.status==='內容重複')return '內容重複（圖庫已有相同圖片'+(e.dupRec&&e.dupRec.names?'「'+namesOf(e.dupRec).join('、')+'」':'')+'；勾選只合併名稱，不重複存大檔）';
           if(e.status==='同名已有圖')return '同名已有圖（預設不覆蓋；要換圖請逐張勾選「覆蓋同名圖」）';
           if(e.status==='名稱未填')return '名稱未填（填好名稱才能上傳）';
+          if(e.status==='無法讀取')return '無法讀取（這張圖片損壞或格式不支援，會略過，不影響其他張）';
           return '新圖'}
         function renderPrepared(){
           var box=$('clUploadList');box.innerHTML='';
           prepared.forEach(function(e,i){
             var row=document.createElement('div');row.className='cl-row';row.dataset.i=i;
-            row.innerHTML='<label class="cl-check"><input type="checkbox" class="cl-inc" '+(e.checked?'checked':'')+(e.status==='名稱未填'?' disabled':'')+'><span>上傳</span></label>'+
-              '<img class="cl-thumb" alt="" decoding="async" src="'+e.dataUrl+'">'+
+            var secOpts=Object.keys(PRACTICE_LABELS).map(function(k){
+              return '<option value="'+k+'"'+(e.practice&&e.practice.section===k?' selected':'')+'>'+PRACTICE_LABELS[k]+'</option>'}).join('');
+            row.innerHTML='<label class="cl-check"><input type="checkbox" class="cl-inc" '+(e.checked?'checked':'')+((e.status==='名稱未填'||e.broken)?' disabled':'')+'><span>上傳</span></label>'+
+              '<img class="cl-thumb" alt="" decoding="async" src="'+(e.thumbUrl||e.dataUrl||'')+'">'+
               '<div class="cl-rowmain"><input type="text" class="cl-name" value="'+esc(e.name)+'" placeholder="詞彙名稱（必填）" aria-label="詞彙名稱">'+
-              '<div class="cl-meta">'+fmtSize(e.origSize)+' → '+fmtSize(e.size)+'（'+e.width+'×'+e.height+'，'+(e.type==='image/webp'?'WebP':'JPEG')+'）</div>'+
+              '<div class="cl-rowfields">'+
+              '<label>類型<select class="cl-fcat" aria-label="類型"><option value="vocab"'+(!e.practice?' selected':'')+'>詞彙</option><option value="practice"'+(e.practice?' selected':'')+'>綜合活動</option></select></label>'+
+              '<label>冊別<input type="text" class="cl-fbook" inputmode="numeric" value="'+esc(e.book==null?'':e.book)+'" placeholder="未分類" aria-label="冊別"></label>'+
+              '<label>單元<input type="text" class="cl-funit" inputmode="numeric" value="'+esc(e.unit==null?'':e.unit)+'" placeholder="未分類" aria-label="單元"></label>'+
+              '<label>段落<select class="cl-fsec" aria-label="綜合活動段落"'+(e.practice?'':' disabled')+'>'+secOpts+'</select></label>'+
+              '<label>題／句號<input type="text" class="cl-fidx" inputmode="numeric" value="'+esc(e.practice&&e.practice.index!=null?e.practice.index:'')+'" placeholder="1" aria-label="題號或句號"'+(e.practice?'':' disabled')+'></label>'+
+              '</div>'+
+              '<div class="cl-meta">'+(e.broken?('原檔 '+fmtSize(e.origSize)+'，無法讀取'):(fmtSize(e.origSize)+' → '+fmtSize(e.size)+'（'+e.width+'×'+e.height+'，'+(e.type==='image/webp'?'WebP':'JPEG')+'）'))+
+              (e.zipPath?'・ZIP：'+esc(e.zipPath):'')+'</div>'+
               '<div class="cl-badges"></div>'+
               '<label class="cl-overwrap"><input type="checkbox" class="cl-over" '+(e.overwrite?'checked':'')+'> 覆蓋同名圖（換掉圖庫原圖）</label>'+
               (e.practice?'<label class="cl-applywrap"><input type="checkbox" class="cl-apply" '+(e.apply?'checked':'')+'><span>同時套用到共用版該題（預設不勾；勾選後按上傳會再確認）</span></label>':'')+
@@ -3315,6 +3355,20 @@ body>header,body>main,.crop-topbar{max-width:100%}
             if(applyBox)applyBox.addEventListener('change',function(ev){e.apply=ev.target.checked;updateUploadSummary()});
             row.querySelector('.cl-name').addEventListener('input',function(ev){
               e.name=ev.target.value;classifyAll();refreshRowBadges();updateUploadSummary()});
+            row.querySelector('.cl-fcat').addEventListener('change',function(ev){
+              if(ev.target.value==='practice'){e.practice={book:parseNumOrStr(e.book),unit:parseNumOrStr(e.unit),
+                section:row.querySelector('.cl-fsec').value||'dialogue1',
+                index:parseNumOrStr(row.querySelector('.cl-fidx').value)||1}}
+              else e.practice=null;
+              renderPrepared()});
+            row.querySelector('.cl-fbook').addEventListener('input',function(ev){
+              e.book=ev.target.value.trim();syncEntryPractice(e);refreshRowBadges()});
+            row.querySelector('.cl-funit').addEventListener('input',function(ev){
+              e.unit=ev.target.value.trim();syncEntryPractice(e);refreshRowBadges()});
+            row.querySelector('.cl-fsec').addEventListener('change',function(ev){
+              if(e.practice)e.practice.section=ev.target.value;refreshRowBadges()});
+            row.querySelector('.cl-fidx').addEventListener('input',function(ev){
+              if(e.practice)e.practice.index=parseNumOrStr(ev.target.value);refreshRowBadges()});
           });
           refreshRowBadges();updateUploadSummary();
         }
@@ -3326,9 +3380,10 @@ body>header,body>main,.crop-topbar{max-width:100%}
             if(e.practice)badges+='<span class="cl-badge cl-practice">'+esc(practiceLabel({category:'practice',book:e.practice.book,unit:e.practice.unit,section:e.practice.section,index:e.practice.index}))+'</span>';
             row.querySelector('.cl-badges').innerHTML=badges;
             row.querySelector('.cl-overwrap').style.display=e.status==='同名已有圖'?'flex':'none';
-            var inc=row.querySelector('.cl-inc');inc.disabled=e.status==='名稱未填';inc.checked=!!e.checked&&e.status!=='名稱未填';
+            var inc=row.querySelector('.cl-inc');inc.disabled=e.status==='名稱未填'||!!e.broken;
+            inc.checked=!!e.checked&&e.status!=='名稱未填'&&!e.broken;
           })}
-        function selectedPrepared(){return prepared.filter(function(e){return e.checked&&e.name.trim()})}
+        function selectedPrepared(){return prepared.filter(function(e){return e.checked&&e.name.trim()&&!e.broken})}
         function writeBytes(){return selectedPrepared().reduce(function(s,e){return s+(e.status==='內容重複'?0:e.size)},0)}
         function updateUploadSummary(){
           var sel=selectedPrepared(),before=sel.reduce(function(s,e){return s+e.origSize},0),
@@ -3336,13 +3391,16 @@ body>header,body>main,.crop-topbar{max-width:100%}
           var applyN=sel.filter(function(e){return e.practice&&e.apply}).length;
           $('clUploadSummary').textContent='已勾選 '+sel.length+'／'+prepared.length+' 張；壓縮前約 '+fmtSize(before)+'，壓縮後約 '+fmtSize(after)+
             '，實際寫入雲端約 '+fmtSize(wb)+(applyN?'；其中 '+applyN+' 張勾選同時套用到共用版（按上傳會再確認）。':'。')+
-            (wb>20*1048576?'⚠ 單批超過 20 MB，按上傳時會再確認。':'');
+            (zipMeta?'ZIP 略過非圖片 '+zipMeta.skipped+' 個、無法讀取 '+zipMeta.failed+' 張。':'')+
+            (wb>20*1048576?'⚠ 單批超過 20 MB，按上傳時會再確認。':'')+
+            (sel.length>300?'⚠ 單批超過 300 張，按上傳時會再確認。':'');
           $('clUploadGo').disabled=sel.length===0;
         }
         function parseNumOrStr(v){v=String(v==null?'':v).trim();if(v==='')return'';return /^\d+$/.test(v)?+v:v}
         function openUploadPreview(){
           var items=croppedItems.filter(function(i){return i.enabled});
           if(!items.length){showMsg('尚無裁切圖片','請先上傳 PDF 完成裁切，並勾選要存到雲端圖庫的圖片。');return}
+          zipMeta=null;$('clUploadTitle').textContent='☁️ 存到雲端圖庫';
           $('clUploadModal').classList.add('open');
           $('clUploadList').innerHTML='<p class="cl-note">正在壓縮圖片並比對雲端圖庫…</p>';
           $('clUploadGo').disabled=true;
@@ -3376,7 +3434,10 @@ body>header,body>main,.crop-topbar{max-width:100%}
                   return {item:item,name:placeholder?'':item.name.trim(),origSize:dataUrlBytes(item.dataUrl),
                     blob:c.blob,dataUrl:c.dataUrl,size:c.size,type:c.type,width:c.width,height:c.height,
                     hash:hash,checked:false,overwrite:false,status:'新圖',missing:[],
-                    practice:item.practice||null,apply:false,savedId:null}})})}));
+                    practice:item.practice||null,apply:false,savedId:null,
+                    book:item.practice?item.practice.book:parseNumOrStr($('clBook').value),
+                    unit:item.practice?item.practice.unit:(item.unit||parseNumOrStr($('clUnit').value)),
+                    source:$('clSource').value.trim()}})})}));
           }).then(function(list){
             prepared=list;classifyAll();
             prepared.forEach(function(e){e.checked=e.status==='新圖'}); /* 預設只勾未重複新圖（含可補缺圖） */
@@ -3385,7 +3446,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             $('clUploadList').innerHTML='<p class="cl-note">準備上傳失敗：'+esc(err.message)+'。請確認網路後再試一次（尚未寫入雲端）。</p>'});
         }
         $('clUploadBtn').addEventListener('click',function(){requireTeacher(openUploadPreview)});
-        $('clUploadCancel').addEventListener('click',function(){$('clUploadModal').classList.remove('open');prepared=[]});
+        $('clUploadCancel').addEventListener('click',function(){$('clUploadModal').classList.remove('open');prepared=[];zipMeta=null});
         function newId(){return 'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
         function mergedIndex(existing,e,book,unit,source){
           var rec=Object.assign({},existing||{});
@@ -3437,7 +3498,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
           });
         }
         $('clUploadGo').addEventListener('click',function(){
-          if(!unlocked){requireTeacher(function(){});return}
+          if(!unlocked){requireTeacher(function(){$('clUploadGo').click()});return}
           classifyAll();refreshRowBadges();
           var sel=selectedPrepared();
           var badName=prepared.filter(function(e){return e.checked&&!e.name.trim()});
@@ -3455,6 +3516,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
           }
           var wb=writeBytes();
           if(wb>20*1048576&&!confirm('這一批實際寫入雲端約 '+fmtSize(wb)+'，超過 20 MB。確定仍要上傳嗎？'))return;
+          if(sel.length>300&&!confirm('這一批共 '+sel.length+' 張，超過 300 張，上傳會花一些時間。確定仍要上傳嗎？'))return;
           var book=parseNumOrStr($('clBook').value),unit=parseNumOrStr($('clUnit').value),source=$('clSource').value.trim();
           var btn=$('clUploadGo');btn.disabled=true;$('clUploadCancel').disabled=true;
           var done=0,fails=[],applyFails=[],applied=0;
@@ -3464,13 +3526,13 @@ body>header,body>main,.crop-topbar{max-width:100%}
               try{
                 var dup=byHashFor(e);
                 if(dup){ /* 內容重複：只合併 names/metadata，不重複存大檔 */
-                  var rec1=mergedIndex(dup,e,book,unit===''&&e.item.unit?e.item.unit:unit,source);
+                  var rec1=mergedIndex(dup,e,parseNumOrStr(e.book==null||e.book==='' ?book:e.book),parseNumOrStr(e.unit==null||e.unit===''?(e.item&&e.item.unit?e.item.unit:unit):e.unit),e.source||source);
                   await fbPut('/imagesIndex/'+encodeURIComponent(rec1.id)+'.json',rec1);
                   Object.assign(dup,rec1);e.savedId=rec1.id;
                 }else if(e.status==='同名已有圖'&&e.overwrite&&e.sameRec&&e.sameRec.id){
                   var target=e.sameRec;
                   await fbPut('/images/'+encodeURIComponent(target.id)+'.json',{data:e.dataUrl});
-                  var rec2=mergedIndex(target,e,book,unit===''&&e.item.unit?e.item.unit:unit,source);
+                  var rec2=mergedIndex(target,e,parseNumOrStr(e.book==null||e.book==='' ?book:e.book),parseNumOrStr(e.unit==null||e.unit===''?(e.item&&e.item.unit?e.item.unit:unit):e.unit),e.source||source);
                   rec2.src=e.name.trim()+'.'+extOf(e.dataUrl);rec2.legacy=false;
                   rec2.size=e.size;rec2.hash=e.hash;
                   await fbPut('/imagesIndex/'+encodeURIComponent(target.id)+'.json',rec2);
@@ -3478,7 +3540,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 }else{
                   var id=newId();
                   await fbPut('/images/'+encodeURIComponent(id)+'.json',{data:e.dataUrl});
-                  var rec3=mergedIndex({id:id},e,book,unit===''&&e.item.unit?e.item.unit:unit,source);
+                  var rec3=mergedIndex({id:id},e,parseNumOrStr(e.book==null||e.book==='' ?book:e.book),parseNumOrStr(e.unit==null||e.unit===''?(e.item&&e.item.unit?e.item.unit:unit):e.unit),e.source||source);
                   rec3.id=id;rec3.src=e.name.trim()+'.'+extOf(e.dataUrl);rec3.legacy=false;
                   rec3.size=e.size;rec3.hash=e.hash;
                   await fbPut('/imagesIndex/'+encodeURIComponent(id)+'.json',rec3);
@@ -3492,15 +3554,121 @@ body>header,body>main,.crop-topbar{max-width:100%}
               }catch(err){fails.push(e.name.trim()+'（'+err.message+'）')}
             }
             btn.disabled=false;$('clUploadCancel').disabled=false;
-            $('clUploadModal').classList.remove('open');prepared=[];
+            var zm=zipMeta;
+            $('clUploadModal').classList.remove('open');prepared=[];zipMeta=null;
             renderLibrary();
             showMsg('上傳完成','已存到雲端圖庫 '+done+' 張。'+
+              (zm?'ZIP 略過非圖片 '+zm.skipped+' 個、無法讀取 '+zm.failed+' 張。':'')+
               (fails.length?'失敗 '+fails.length+' 張：'+fails.join('、')+'。':'')+
               (applied?'已同時套用到共用版 '+applied+' 題（已開啟教室需在該教室從圖庫選圖）。':'')+
               (applyFails.length?'套用失敗 '+applyFails.length+' 題（圖已存圖庫）：'+applyFails.join('、')+'。':'')+
               (done&&!applySel.length?'教材會以詞彙名稱自動找到對應圖片；綜合活動圖可在圖庫以「分類：綜合活動」篩選。':''));
           })();
         });
+
+
+        /* ---- ZIP 直接匯入（2026-12-27）：本機解壓，逐張預覽後才存入 ---- */
+        var SECTION_BY_LABEL={'句型一':'pattern1','句型二':'pattern2','對話練習一':'dialogue1','對話練習二':'dialogue2','看圖說故事':'story'};
+        function parseZipEntryMeta(path){
+          var parts=String(path||'').split('/').filter(function(x){return x!==''&&x!=='.'});
+          var file=parts.length?parts[parts.length-1]:'';
+          var base=file.replace(/\.[a-z0-9]+$/i,'');
+          var name=base.replace(/\s*[（(]\d+[）)]\s*$/,'').replace(/[-_]\d+$/,'').trim();
+          var book='',unit='';
+          parts.slice(0,-1).forEach(function(seg){
+            var bm=/第\s*(\d+)\s*冊/.exec(seg)||/book\s*(\d+)/i.exec(seg);
+            if(bm)book=+bm[1];
+            var um=/單元\s*(\d+)/.exec(seg)||/unit\s*(\d+)/i.exec(seg);
+            if(um)unit=+um[1];
+          });
+          var practice=null;
+          var pm=/^第\s*(\d+)\s*冊\s*單元\s*(\d+)\s*(句型一|句型二|對話練習一|對話練習二|看圖說故事)\s*第\s*(\d+)\s*[題句]$/.exec(name);
+          if(pm){book=+pm[1];unit=+pm[2];
+            practice={book:book,unit:unit,section:SECTION_BY_LABEL[pm[3]],index:+pm[4]}}
+          return {name:name,book:book,unit:unit,practice:practice};
+        }
+        function importZipFile(file){
+          if(!file)return;
+          if(typeof JSZip==='undefined'){
+            showMsg('無法匯入 ZIP','ZIP 工具尚未載入（可能是網路問題），請確認網路後重新整理再試。尚未寫入雲端。');return}
+          if(!/\.zip$/i.test(file.name||'')&&file.type!=='application/zip'&&file.type!=='application/x-zip-compressed'){
+            showMsg('請選擇 ZIP 檔','請選擇裁切好的圖片 ZIP 檔（.zip）。');return}
+          zipMeta={skipped:0,failed:0,fileName:file.name||'圖片.zip'};
+          $('clUploadTitle').textContent='📦 匯入圖片 ZIP 到雲端圖庫';
+          $('clUploadModal').classList.add('open');
+          $('clUploadList').innerHTML='<p class="cl-note">正在本機解開 ZIP 並壓縮圖片、比對雲端圖庫…（ZIP 只在瀏覽器處理，不會整包上傳）</p>';
+          $('clUploadGo').disabled=true;$('clUploadSummary').textContent='';
+          $('clBook').value='';$('clBook').disabled=true;
+          $('clUnit').value='';$('clUnit').disabled=true;
+          $('clSource').value='ZIP 匯入／'+zipMeta.fileName;
+          (async function(){
+            var zip=await JSZip.loadAsync(file);
+            var entries=Object.keys(zip.files).map(function(k){return zip.files[k]});
+            var fileEntries=entries.filter(function(en){return !en.dir});
+            if(fileEntries.length>1000)
+              throw new Error('ZIP 內有 '+fileEntries.length+' 個檔案，超過 1000 張上限，請分批匯入');
+            var declared=0;
+            fileEntries.forEach(function(en){
+              var sz=en._data&&typeof en._data.uncompressedSize==='number'?en._data.uncompressedSize:0;
+              declared+=sz});
+            if(declared>200*1048576)
+              throw new Error('ZIP 解壓後約 '+fmtSize(declared)+'，超過 200 MB 上限，請分批匯入');
+            var imgEntries=[],skipped=0;
+            fileEntries.forEach(function(en){
+              var path=en.name||'';
+              if(/(^|\/)__MACOSX(\/|$)/.test(path)||/(^|\/)\./.test(path)){skipped++;return}
+              if(!/\.(jpe?g|png|webp|gif)$/i.test(path)){skipped++;return}
+              imgEntries.push(en)});
+            zipMeta.skipped=skipped;
+            if(!imgEntries.length)throw new Error('ZIP 裡沒有可匯入的圖片（jpg/png/webp/gif），略過 '+skipped+' 個非圖片檔');
+            await loadIndex();
+            var list=[],totalRaw=0,failed=0;
+            for(var i=0;i<imgEntries.length;i++){
+              var en=imgEntries[i],meta=parseZipEntryMeta(en.name);
+              $('clUploadList').innerHTML='<p class="cl-note">正在處理第 '+(i+1)+'／'+imgEntries.length+' 張：「'+esc(en.name)+'」…</p>';
+              try{
+                var blob=await en.async('blob');
+                totalRaw+=blob.size;
+                if(totalRaw>200*1048576)throw new Error('解壓總大小超過 200 MB 上限，請分批匯入');
+                var dataUrl=await blobToDataUrl(blob);
+                var c=await compressImage(dataUrl);
+                var hash=await hashBlob(c.blob);
+                list.push({item:null,name:meta.name,origSize:blob.size,blob:c.blob,dataUrl:c.dataUrl,
+                  thumbUrl:c.dataUrl,size:c.size,type:c.type,width:c.width,height:c.height,hash:hash,
+                  checked:false,overwrite:false,status:'新圖',missing:[],practice:meta.practice,
+                  apply:false,savedId:null,book:meta.book,unit:meta.unit,
+                  source:'ZIP 匯入／'+zipMeta.fileName,zipPath:en.name});
+              }catch(err){
+                if(/200 MB/.test(err.message))throw err;
+                failed++;
+                list.push({item:null,name:meta.name,origSize:0,blob:null,dataUrl:'',thumbUrl:'',
+                  size:0,type:'',width:0,height:0,hash:'',checked:false,overwrite:false,
+                  status:'無法讀取',missing:[],practice:meta.practice,apply:false,savedId:null,
+                  book:meta.book,unit:meta.unit,source:'ZIP 匯入／'+zipMeta.fileName,
+                  zipPath:en.name,broken:true});
+              }
+            }
+            zipMeta.failed=failed;
+            prepared=list;classifyAll();
+            prepared.forEach(function(e){e.checked=e.status==='新圖'});
+            renderPrepared();
+            if(!unlocked)$('clUploadSummary').textContent+=' 目前未解鎖：可先預覽，按「確認上傳」時會要求老師密碼。';
+          })().catch(function(err){
+            $('clUploadList').innerHTML='<p class="cl-note">匯入 ZIP 失敗：'+esc(err.message)+'（尚未寫入雲端）。</p>';
+            $('clUploadGo').disabled=true;
+          });
+        }
+        $('clZipImportBtn').addEventListener('click',function(){$('clZipFile').click()});
+        $('clZipFile').addEventListener('change',function(){
+          var f=this.files&&this.files[0];this.value='';if(f)importZipFile(f)});
+        var libSection=$('cloud-library');
+        ['dragenter','dragover'].forEach(function(ev){
+          libSection.addEventListener(ev,function(e){e.preventDefault();libSection.classList.add('cl-dragover')})});
+        ['dragleave','drop'].forEach(function(ev){
+          libSection.addEventListener(ev,function(e){e.preventDefault();libSection.classList.remove('cl-dragover')})});
+        libSection.addEventListener('drop',function(e){
+          var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+          if(f)importZipFile(f)});
 
         /* ---- 圖庫瀏覽 ---- */
         function bookLabel(v){return v===''||v==null?'未分類':(/^\d+$/.test(String(v))?'第'+v+'冊':String(v))}
@@ -3550,8 +3718,14 @@ body>header,body>main,.crop-topbar{max-width:100%}
           $('clMoreWrap').hidden=!libraryOpen||remain===0;
           $('clMoreBtn').textContent='顯示更多（還有 '+remain+' 張）';
         }
+        function syncToggle(){
+          var b=$('clToggleBtn');if(!b)return;
+          b.setAttribute('aria-checked',libraryOpen?'true':'false');
+          $('clToggleText').textContent=libraryOpen?'開啟':'關閉';
+          b.setAttribute('aria-label',libraryOpen?'關閉雲端圖庫':'開啟雲端圖庫')}
         function renderLibrary(){
           var grid=$('clGrid');
+          syncToggle();
           $('clCollapsed').hidden=libraryOpen;
           $('clLibraryBody').hidden=!libraryOpen;
           if(!libraryOpen){grid.innerHTML='';if(observer)observer.disconnect();
@@ -3905,10 +4079,15 @@ body>header,body>main,.crop-topbar{max-width:100%}
           $(id).addEventListener('input',resetAndRender);$(id).addEventListener('change',resetAndRender)});
         $('clMoreBtn').addEventListener('click',function(){visibleCount+=24;renderLibrary()});
         function openLibrary(){
-          libraryOpen=true;visibleCount=24;renderLibrary();
+          libraryOpen=true;
+          if(indexLoaded){renderLibrary();return} /* 再開啟不重讀，保留篩選/勾選/已顯示數 */
+          visibleCount=24;renderLibrary();
           $('clStats').textContent='正在載入圖庫清單…';
           loadIndex().catch(function(err){$('clStats').textContent='圖庫清單載入失敗：'+err.message+'。請確認網路後再按重新整理。'})}
-        $('clOpenBtn').addEventListener('click',openLibrary);
+        function closeLibrary(){
+          libraryOpen=false;renderLibrary()} /* 只收合，保留已載入清單與狀態 */
+        function toggleLibrary(){if(libraryOpen)closeLibrary();else openLibrary()}
+        $('clToggleBtn').addEventListener('click',toggleLibrary);
         $('clRefreshBtn').addEventListener('click',function(){
           libraryOpen=true;$('clStats').textContent='正在載入圖庫清單…';
           loadIndex().catch(function(err){$('clStats').textContent='圖庫清單載入失敗：'+err.message+'。請確認網路後再按重新整理。'})});
@@ -3926,7 +4105,8 @@ body>header,body>main,.crop-topbar{max-width:100%}
           openImageEditor:openImageEditor,saveImageEdit:saveImageEdit,
           applyPractice:applyPractice,isPracticeRec:isPracticeRec,practiceLabel:practiceLabel,
           setIndex:function(list){indexList=list;indexLoaded=true;libraryOpen=true;visibleCount=24;buildFilterOptions();renderLibrary()},
-          openLibrary:openLibrary,isLibraryOpen:function(){return libraryOpen},
+          openLibrary:openLibrary,closeLibrary:closeLibrary,toggleLibrary:toggleLibrary,
+          importZipFile:importZipFile,parseZipEntryMeta:parseZipEntryMeta,isLibraryOpen:function(){return libraryOpen},
           getVisibleCount:function(){return visibleCount},
           getImgEditor:function(){return imgEd},renderImgOutput:ieRenderOutput};
         })();
