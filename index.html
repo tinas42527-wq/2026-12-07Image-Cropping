@@ -2873,6 +2873,10 @@ body>header,body>main,.crop-topbar{max-width:100%}
         var MISSING={'7':['肉','香菇雞湯','接近','快到','麵條','告訴(她)'],
                      '8':['好吃','告訴','看(我)','用LINE傳','Facebook(臉書)','Instagram','YouTube'],
                      '9':['醫院']};
+        /* 詞彙→冊別/單元對照表（2026-12-27）：第7–10冊取自各冊產生器詞彙清單，
+           第5、6冊取自本機學習站單元頁詞彙卡。舊雲端圖多半沒有 book/unit 分類，
+           篩選時以 names 對照此表推定分類（只在瀏覽端推定，不寫回雲端）。 */
+        var VOCAB_MAP={"5":{"1":["哥哥","我們兩個","去","公園","玩","跳繩","我","算","一","二","三","四","五","六","七","八","九","十","十一","十二","二十","二十一","開始","三十","連續","他","四十","五十","六十","百","完"],"2":["我們兩個","盪鞦韆","玩","你","我","時間","算","慢","擔心","放心","輪流","棒"],"3":["妹妹","我們兩個","公園","跑步","去","常常","快","我","慢","可以","再","久","你","累","回答","不會","如果","現在","比賽","猜","輸","贏"],"4":["我們","一起","玩","捉迷藏","十","九","八","七","六","五","四","三","二","一","開始","找","久","找不到","哪裡","原來","你們","花叢","躲"],"5":["公園","我","家","附近","棒","小孩","多","一起","玩","可以","我們","下午","那裡","跳繩","盪鞦韆","再","翹翹板","溜滑梯","開心","晚上","六點","再見","回家","明天","四點","半","約","相見"]},"6":{"1":["奶奶","狗","有","牠","活潑","聰明","站起來","坐下","回家","臺灣手語","這三個","懂","你","想","有沒有"],"2":["我","家","養","狗","二","黑","一","汪汪","熱鬧","喜歡","孤單","不喜歡","每天","安靜","睡覺","吵鬧","個性","不一樣","骨頭","一樣"],"3":["我","家","狗","頑皮","牠","沙發","喜歡","去","跳","開心","散步","打手語","不","叫","不可以","手語","這兩個","看","懂","遵守","乖","棒"],"4":["我","狗","去","公園","玩","那裡","朋友","多","草地","喘","累","樹下","微風吹","睡覺","舒服"],"5":["奶奶","狗","不見","著急","擔心","我","找","黑","有沒有","牠","身體","情形","什麼","毛","找到","臉","微笑"]},"7":{"1":["菜市場","食物","水果","各式各樣","一次","三次","每星期","很","星期日","星期天","空","唯一","買","陪去","我們三個","(三人)去","幾次","一星期","爸爸","媽媽","熱鬧","菜","魚","肉","常常","喜歡"],"2":["東西","雞肉","香菇","湯","香菇雞湯","蛋","番茄","洋蔥","切洋蔥","牛肉","牛","煮","炒","準備","大吃一頓","午餐","番茄牛肉湯","今天","想","晚上","可以","早上"],"3":["老闆","斤","多少錢","三百元","六百元","給(你)","雞","雞肉","五百元","一千元","給(我)","問(他)","告訴(她)","全部","下一個","媽媽","買"],"4":["昨天","鳳梨","蘋果","七十元","九十元","一百元","錢","貴","便宜","比較","吃虧","水果","今天","每天","不一樣","什麼","媽媽","說","不會"],"5":["接近","快到","水餃","包水餃","麵條","吃麵","重","提","不成","提去","提來","感覺","沒有","中午","菜","魚","肉","水果","幫(我)","聊天","散步","回家","幸福"]},"8":{"1":["外面","吃飯","方便","偶爾","老是","從來沒有","披薩店","吃披薩","披薩","漢堡","吃漢堡","牛排","吃(牛排)","吃西餐","試試","最近","水餃店","水餃","便宜","附近","常常","想","今天","晚上"],"2":["來","餐廳","桌子","桌子上","刀子","叉子","湯匙","每個","吵雜","吵鬧","切(輕輕切)","切(大力切)","喝湯","這幾點","禮貌","放","注意","牛排","吃(牛排)","從來沒有","右邊","左邊","全部","媽媽","說","吃飯"],"3":["蝦","強壯","玉米","竹筍","茄子","地瓜葉","這幾樣","營養","能","健康","長大","雞","魚","牛排","菜","喜歡","不喜歡","告訴(我)","多","身體","好吃","幫忙","快","這兩個"],"4":["服務生","九百五十元","付錢","刷卡","發票","簽名","拿","西瓜","香蕉","早餐","地瓜","晚餐","完","算","多少錢","告訴","全部","什麼","豐盛","好吃","謝謝","爸爸"],"5":["之前","招來","負責","靠攏一點","看(我)","馬上","用LINE傳","照片","回憶","如何","八點","Facebook(臉書)","Instagram","YouTube","回家","爸爸","拍照","笑","棒"]},"9":{"1":["生病","病","頭痛","發燒","感冒","醫生","醫師","看醫生","就醫","告訴(我)","藥","服藥","痊癒","按時","好像","像","可能","一點點","希望","(狗)走路","帶","要"],"2":["動物醫院","檢查","發抖","緊張","以前","小時候","量體溫","打針","不害怕","糖果","害怕","擔心","開心","醫院","醫生","服藥","長大"],"3":["拉肚子","叮嚀","要(確定的表情)","記得","清淡","照顧(我)","爺爺","戴口罩","剪頭髮","喝水","帶(物品)"],"4":["怎麼辦","力","餅乾","好不好","苦","甜","巧克力","學校","放風箏","冰淇淋","吹泡泡"],"5":["喝","期間","沒有辦法","無聊","恢復","追來追去","生活","臺北","旅遊","爬山","兒子","女兒","停電","快樂","開心","耳朵","頭","眼睛","喉嚨","手腕","手","肚子","公園","散步","飛盤","健康","痊癒","跑來跑去","陪(我)去"]},"10":{"1":["生日","慶祝","邀請(你)","邀請(我)","傳簡訊","鋼琴","彈鋼琴","對不起","確定","演講","電影","不確定","姑姑(爸爸的姊姊)","姑姑(爸爸的妹妹)","叔叔"],"2":["蛋糕","選","麵包店","自己","奶油","草莓","決定","確定","吋","想到","適合","幾歲","蠟燭","衣服"],"3":["慶生會","玉米濃湯","客廳","布置","氣球","送(他)","玩具","祝福","祝","鳳梨雞湯","湯圓","帽子","戴帽子","星期一","星期三","卡片","花","禮物"],"4":["國外","外國","遠","戴眼鏡","眼鏡","剛剛","前幾天","知道","驚訝","感動","難過","忘記","英文","數學","頭髮","捲髮"],"5":["許願","好奇","宣布","願望","第一","溜直排輪","趕快","直排輪","第二","記錄","機器","發明","得到","第三","秘密","熄滅(蠟燭)","解釋","留","以後"]}};
         var $=function(id){return document.getElementById(id)};
         function esc(s){return String(s==null?'':s).replace(/[&<>\"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
         function fmtSize(n){n=+n||0;if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB'}
@@ -2881,6 +2885,52 @@ body>header,body>main,.crop-topbar{max-width:100%}
         function extOf(dataUrl,src){var m=/^data:image\/([a-z0-9.+-]+)/i.exec(dataUrl||'');
           if(m)return m[1]==='jpeg'?'jpg':m[1].replace('svg+xml','svg');
           var s=/\.([a-z0-9]+)$/i.exec(src||'');return s?s[1].toLowerCase():'jpg'}
+        function normWord(w){return String(w==null?'':w).trim()
+          .replace(/（/g,'(').replace(/）/g,')').replace(/臺/g,'台')
+          .replace(/\s+/g,'').replace(/[。，、！？：；]+$/,'').replace(/\++$/,'').toLowerCase()}
+        var WORD_PAIRS=null;
+        function wordPairs(){if(WORD_PAIRS)return WORD_PAIRS;WORD_PAIRS={};
+          Object.keys(VOCAB_MAP).forEach(function(b){Object.keys(VOCAB_MAP[b]).forEach(function(u){
+            VOCAB_MAP[b][u].forEach(function(w){var k=normWord(w);if(!k)return;
+              if(!WORD_PAIRS[k])WORD_PAIRS[k]=[];
+              var p=b+'-'+u;if(WORD_PAIRS[k].indexOf(p)<0)WORD_PAIRS[k].push(p)})})});
+          return WORD_PAIRS}
+        /* 推定分類：names（及檔名）任一詞屬於某冊某單元詞彙表即算該分類；同詞多處各算 */
+        function inferredPairs(rec){var map=wordPairs(),out=[],seen={};
+          var cands=namesOf(rec).slice();
+          if(rec&&rec.src)cands.push(String(rec.src).replace(/\.[a-z0-9]+$/i,''));
+          cands.forEach(function(w){(map[normWord(w)]||[]).forEach(function(p){
+            if(!seen[p]){seen[p]=1;out.push(p)}})});
+          out.sort(function(a,b){var x=a.split('-'),y=b.split('-');
+            return (+x[0]-+y[0])||(+x[1]-+y[1])});
+          return out}
+        function metaVal(v){return v==null?'':String(v).trim()}
+        function matchesCategory(rec,b,u){
+          var mb=metaVal(rec.book),mu=metaVal(rec.unit),pairs=inferredPairs(rec);
+          function bookOk(){if(b==='__all')return true;
+            if(b==='')return mb===''&&pairs.length===0;
+            return mb===b||pairs.some(function(p){return p.split('-')[0]===b})}
+          function unitOk(){if(u==='__all')return true;
+            if(u==='')return mu===''&&pairs.length===0;
+            return mu===u||pairs.some(function(p){return p.split('-')[1]===u})}
+          if(b!=='__all'&&b!==''&&u!=='__all'&&u!==''){
+            if(mb===b&&mu===u)return true;
+            if(pairs.indexOf(b+'-'+u)>=0)return true;
+            /* metadata 只填冊別或只填單元時，另一半以推定補齊 */
+            if(mb===b&&mu===''&&pairs.some(function(p){return p.split('-')[1]===u}))return true;
+            if(mu===u&&mb===''&&pairs.some(function(p){return p.split('-')[0]===b}))return true;
+            return false}
+          return bookOk()&&unitOk()}
+        function categoryLabel(rec){
+          var mb=metaVal(rec.book),mu=metaVal(rec.unit),parts=[];
+          if(mb!==''||mu!=='')parts.push(bookLabel(mb)+'・'+unitLabel(mu));
+          var inferred=inferredPairs(rec).filter(function(p){
+            var x=p.split('-');return !(x[0]===mb&&x[1]===mu)});
+          if(inferred.length){
+            var shown=inferred.slice(0,3).map(function(p){var x=p.split('-');
+              return '第'+x[0]+'冊・單元'+x[1]});
+            parts.push(shown.join('、')+(inferred.length>3?' 等'+inferred.length+'處':'')+'（推定）')}
+          return parts.length?parts.join('；'):'未分類'}
 
         /* ---- 教師密碼門：沿用 portal 同一驗證與 session ---- */
         function teacherHash(str){var h=2166136261;var t='tsl-teacher:'+str;
@@ -3116,20 +3166,26 @@ body>header,body>main,.crop-topbar{max-width:100%}
         function bookLabel(v){return v===''||v==null?'未分類':(/^\d+$/.test(String(v))?'第'+v+'冊':String(v))}
         function unitLabel(v){return v===''||v==null?'未分類':(/^\d+$/.test(String(v))?'第'+v+'單元':String(v))}
         function buildFilterOptions(){
-          var bs={},us={};indexList.forEach(function(r){bs[String(r.book==null?'':r.book)]=1;us[String(r.unit==null?'':r.unit)]=1});
-          [5,6,7,8,9,10].forEach(function(n){bs[String(n)]=1});[1,2,3,4,5].forEach(function(n){us[String(n)]=1});
-          function fill(sel,vals,labelFn){var cur=sel.value;
-            sel.innerHTML='<option value="__all">全部</option>'+Object.keys(vals).sort(function(a,b){
-              return (a===''?'~':a).localeCompare(b===''?'~':b,'zh-Hant',{numeric:true})}).map(function(v){
-              return '<option value="'+esc(v)+'">'+esc(labelFn(v))+'</option>'}).join('');
-            sel.value=Object.prototype.hasOwnProperty.call(vals,cur)?cur:'__all'}
-          fill($('clBookFilter'),bs,bookLabel);fill($('clUnitFilter'),us,unitLabel);
+          /* 冊別固定第5–10冊、單元固定1–5，另保留全部/未分類；
+             metadata 若有範圍外的值，附加在固定選項後避免該圖篩不到 */
+          function fill(sel,fixed,labelFn,metaVals){var cur=sel.value;
+            var extra=Object.keys(metaVals).filter(function(v){
+              return v!==''&&fixed.indexOf(v)<0}).sort(function(a,b){
+              return a.localeCompare(b,'zh-Hant',{numeric:true})});
+            var vals=fixed.concat(extra);
+            sel.innerHTML='<option value="__all">全部</option>'+vals.map(function(v){
+              return '<option value="'+esc(v)+'">'+esc(labelFn(v))+'</option>'}).join('')+
+              '<option value="">未分類</option>';
+            sel.value=(cur==='__all'||cur===''||vals.indexOf(cur)>=0)?cur:'__all'}
+          var bs={},us={};indexList.forEach(function(r){
+            bs[metaVal(r.book)]=1;us[metaVal(r.unit)]=1});
+          fill($('clBookFilter'),['5','6','7','8','9','10'],bookLabel,bs);
+          fill($('clUnitFilter'),['1','2','3','4','5'],unitLabel,us);
         }
         function filtered(){
           var q=$('clSearch').value.trim().toLowerCase(),b=$('clBookFilter').value,u=$('clUnitFilter').value;
           return indexList.filter(function(r){
-            if(b!=='__all'&&String(r.book==null?'':r.book)!==b)return false;
-            if(u!=='__all'&&String(r.unit==null?'':r.unit)!==u)return false;
+            if(!matchesCategory(r,b,u))return false;
             if(q){var hay=(namesOf(r).join(' ')+' '+(r.src||'')+' '+(r.source||'')).toLowerCase();
               if(hay.indexOf(q)<0)return false}
             return true})}
@@ -3147,13 +3203,15 @@ body>header,body>main,.crop-topbar{max-width:100%}
         function renderLibrary(){
           var list=filtered(),grid=$('clGrid');grid.innerHTML='';
           if(observer)observer.disconnect();
-          if(indexLoaded&&!list.length)grid.innerHTML='<p class="cl-note">沒有符合條件的圖片。</p>';
+          if(indexLoaded&&!list.length)grid.innerHTML='<p class="cl-note">沒有符合條件的圖片。'+
+            '可能是這個冊別／單元尚無圖片，或圖片名稱與教材詞彙名稱未對應（舊圖沒有分類時，靠名稱對照教材詞彙表推定）。'+
+            '可以清除搜尋、改選「全部」，或在圖上按「改名／分類」補上正確詞彙名稱與分類。</p>';
           list.forEach(function(rec){
             var card=document.createElement('div');card.className='cl-card';card.dataset.id=rec.id;
             var names=namesOf(rec);
             card.innerHTML='<div class="cl-imgwrap"><span class="cl-imgph">圖片載入中…</span></div>'+
               '<div class="cl-cardmain"><label class="cl-check"><input type="checkbox" class="cl-sel" '+(selected[rec.id]?'checked':'')+'><span><b>'+esc(names.join('、')||'（未命名）')+'</b></span></label>'+
-              '<div class="cl-meta">'+esc(bookLabel(rec.book))+'・'+esc(unitLabel(rec.unit))+
+              '<div class="cl-meta">'+esc(categoryLabel(rec))+
                 (typeof rec.size==='number'?'・'+fmtSize(rec.size):'・大小未紀錄')+
                 (rec.source?'・'+esc(rec.source):'')+'</div>'+
               '<div class="cl-cardbtns"><button type="button" class="cl-btn cl-dl">下載</button>'+
@@ -3272,6 +3330,8 @@ body>header,body>main,.crop-topbar{max-width:100%}
           deleteRecord:deleteRecord,openUploadPreview:openUploadPreview,
           isUnlocked:function(){return unlocked},
           getIndex:function(){return indexList},getPrepared:function(){return prepared},
+          getFiltered:function(){return filtered()},inferredPairs:inferredPairs,
+          matchesCategory:matchesCategory,categoryLabel:categoryLabel,
           getCropped:function(){return croppedItems},setBaseName:function(v){uploadedBaseName=v}};
         })();
     </script>
