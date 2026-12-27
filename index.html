@@ -630,16 +630,18 @@ body>header,body>main,.crop-topbar{max-width:100%}
 #practice-bar{display:none;margin:0 auto 18px;max-width:80rem;background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(232,244,253,.95));border:1px solid #cfe2f2;border-radius:20px;padding:14px 16px;box-shadow:0 10px 28px rgba(47,93,143,.10);box-sizing:border-box}
 #practice-bar.open{display:block}
 #practice-bar h2{margin:0 0 4px;font-size:18px;color:#333876}
-.pr-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:10px;box-sizing:border-box}
+.pr-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;box-sizing:border-box}
+.pr-note{flex:1 1 320px;margin:0;line-height:1.6}
+.pr-field.pr-ratio{flex:0 1 180px}
 .pr-field{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:800;color:#2f5d8f;min-width:0;flex:1 1 118px}
 .pr-field select,.pr-field input{height:34px;min-height:34px;border:1px solid #b9d4ea;border-radius:999px;background:#fff;color:#363d48;padding:0 12px;font-size:14px;box-sizing:border-box;min-width:0;width:100%;font-family:inherit}
-#prNamePreview{margin:10px 0 0;color:#4a5a6e;font-weight:700;line-height:1.65;font-size:14px;word-break:break-word}
 .cl-applywrap{display:flex;gap:7px;align-items:flex-start;margin-top:8px;font-size:13.5px;font-weight:800;color:#2f5d8f;cursor:pointer;line-height:1.5}
 .cl-applywrap input{width:19px;height:19px;flex:0 0 auto;accent-color:#2f5d8f;margin-top:1px}
 .cl-badge.cl-practice{background:linear-gradient(135deg,#e3f0fc,#e9e2fb);color:#3d3f8f;border-color:#c7d4f5}
 @media(max-width:640px){
  #practice-bar{padding:13px}
- .pr-field{flex:1 1 42%}
+ .pr-note{flex:1 1 100%}
+ .pr-field.pr-ratio{flex:1 1 100%}
  .pr-field select,.pr-field input{height:32px;min-height:32px;font-size:13.5px}
  .pr-field input[type=number]{font-size:16px}
 }
@@ -766,24 +768,15 @@ body>header,body>main,.crop-topbar{max-width:100%}
     <!-- 主要內容區 -->
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
-        <!-- 綜合活動圖片模式選擇列（2026-12-27） -->
+        <!-- 綜合活動圖片模式（2026-12-27 簡化：冊別/單元/段落全自動偵測，不再手選） -->
         <section id="practice-bar" aria-label="綜合活動圖片設定">
             <h2>🖼️ 綜合活動圖片模式</h2>
-            <p class="cl-note">先選冊別、單元、段落與起始題號，再上傳 PDF。只會顯示「對話練習」標題之後、「聾人文化」標題之前出現的插圖，每單元只留最大 3 張（對話一／對話二／看圖說故事），文字區塊與區間外圖片不會出現；名稱自動帶入並逐張遞增，點圖片可用紅框拖曳微調，名稱可改。存到雲端圖庫時會標記為綜合活動，不會混進詞彙推定篩選。</p>
             <div class="pr-controls">
-                <label class="pr-field">冊別<select id="prBook"><option value="7">第7冊</option><option value="8">第8冊</option><option value="9" selected>第9冊</option><option value="10">第10冊</option></select></label>
-                <label class="pr-field">單元<select id="prUnit"><option value="1">單元1</option><option value="2" selected>單元2</option><option value="3">單元3</option><option value="4">單元4</option><option value="5">單元5</option></select></label>
-                <label class="pr-field">段落<select id="prSection">
-                    <option value="pattern1">句型一</option><option value="pattern2">句型二</option>
-                    <option value="dialogue1" selected>對話練習一</option><option value="dialogue2">對話練習二</option>
-                    <option value="story">看圖說故事</option></select></label>
-                <label class="pr-field"><span id="prIndexLabel">起始題號</span><select id="prIndex"></select></label>
-                <label class="pr-field">自訂編號（選填）<input type="number" id="prIndexCustom" min="1" max="999" inputmode="numeric" placeholder="例：13"></label>
-                <label class="pr-field">裁切比例<select id="prRatio">
+                <p class="cl-note pr-note">上傳 PDF 後自動偵測冊別與單元，只顯示「對話練習」到「聾人文化」之間的插圖，每單元 3 張自動命名（對話練習一／對話練習二／看圖說故事），名稱可改。</p>
+                <label class="pr-field pr-ratio">裁切比例<select id="prRatio">
                     <option value="4:3" selected>4:3（預設）</option><option value="16:9">16:9</option>
                     <option value="1:1">方形 1:1</option><option value="free">自由</option></select></label>
             </div>
-            <p id="prNamePreview"></p>
         </section>
 
         <!-- 初始上傳提示區塊 -->
@@ -1877,14 +1870,81 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 ? `第${book}冊單元${unit}${sec.label}第${index}句`
                 : `第${book}冊單元${unit}${sec.label}第${index}題`;
         }
-        function currentPracticeSelection(){
-            const book=parseInt(document.getElementById('prBook').value,10)||9;
-            const unit=parseInt(document.getElementById('prUnit').value,10)||1;
-            const section=document.getElementById('prSection').value||'dialogue1';
-            const custom=parseInt(document.getElementById('prIndexCustom').value,10);
-            const index=(custom>=1&&custom<=999)?custom:(parseInt(document.getElementById('prIndex').value,10)||1);
-            const ratio=document.getElementById('prRatio').value||'4:3';
-            return {book,unit,section,index,ratio};
+        function currentPracticeRatio(){
+            const el=document.getElementById('prRatio');
+            return (el&&el.value)||'4:3';
+        }
+        /* 冊別/單元自動偵測（2026-12-27）：不再手選，避免選擇列與實際 PDF 脫節。
+           冊別：檔名優先，其次 PDF 文字中最常出現的「第X冊」；
+           單元：每個對話練習區間往前找最近的「單元X／第X單元」標題，
+           找不到時用第一個偵測到的單元依區間順序遞增；全找不到回空字串，名稱可手改。 */
+        const PRACTICE_CN_NUM={'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
+        function practiceNumToken(tok){
+            if(!tok)return null;
+            if(/^\d+$/.test(tok))return parseInt(tok,10);
+            if(tok==='十')return 10;
+            if(tok.length===2&&tok[0]==='十')return 10+(PRACTICE_CN_NUM[tok[1]]||0);
+            return PRACTICE_CN_NUM[tok]||null;
+        }
+        function practiceBookFromText(text){
+            const m=/第\s*(\d{1,2}|[一二三四五六七八九十]{1,2})\s*冊/.exec(text||'');
+            if(!m)return null;
+            const n=practiceNumToken(m[1]);
+            return (n>=1&&n<=20)?n:null;
+        }
+        function practiceUnitFromText(text){
+            const t=(text||'').replace(/[\s　]/g,'');
+            let m=/第(\d{1,2}|[一二三四五六七八九十]{1,2})單元/.exec(t)
+                ||/單元(\d{1,2}|[一二三四五六七八九十]{1,2})/.exec(t)
+                ||/unit(\d{1,2})/i.exec(t);
+            if(!m)return null;
+            const n=practiceNumToken(m[1]);
+            return (n>=1&&n<=12)?n:null;
+        }
+        function detectPracticeBookUnit(textByPage,numPages,filename,ranges){
+            let book=practiceBookFromText(filename||'');
+            const bookVotes={},unitHits=[]; /* unitHits:{pos,unit} */
+            for(let pageNum=1;pageNum<=numPages;pageNum++){
+                for(const line of practiceHeadingLines(textByPage[pageNum]||[])){
+                    const b=practiceBookFromText(line.text);
+                    if(b)bookVotes[b]=(bookVotes[b]||0)+1;
+                    const u=practiceUnitFromText(line.text);
+                    if(u)unitHits.push({pos:pageNum+line.cy,unit:u});
+                }
+            }
+            if(!book){
+                const top=Object.entries(bookVotes).sort((a,b)=>b[1]-a[1])[0];
+                book=top?parseInt(top[0],10):'';
+            }
+            unitHits.sort((a,b)=>a.pos-b.pos);
+            const rangeList=(ranges&&ranges.length)?ranges:[null];
+            let firstUnit=null;
+            const units=rangeList.map((range,idx)=>{
+                let unit=null;
+                if(range){
+                    /* 區間開始往前最近的單元標題（不跨上一個區間結束） */
+                    const floor=idx>0&&rangeList[idx-1]?rangeList[idx-1].endPos:0;
+                    const before=unitHits.filter(h=>h.pos<range.startPos&&h.pos>floor);
+                    if(before.length)unit=before[before.length-1].unit;
+                    if(!unit){
+                        const inside=unitHits.filter(h=>h.pos>=range.startPos&&h.pos<range.endPos);
+                        if(inside.length)unit=inside[0].unit;
+                    }
+                }else if(unitHits.length){
+                    unit=unitHits[0].unit;
+                }
+                if(unit&&firstUnit===null)firstUnit=unit;
+                return unit;
+            });
+            /* 沒偵測到的區間：有第一單元就依序遞增，否則留空手改 */
+            const filled=units.map((u,idx)=>u||(firstUnit?firstUnit+idx:''));
+            return {book:book||'',units:filled};
+        }
+        const PRACTICE_AUTO_SECTIONS=['dialogue1','dialogue2','story'];
+        function practiceAutoName(book,unit,section,index){
+            if(book&&unit)return practiceName(book,unit,section,index);
+            const sec=PRACTICE_SECTIONS[section]||PRACTICE_SECTIONS.dialogue1;
+            return `綜合活動${sec.label}第${index}題`;
         }
         function isPracticeMode(){
             const sel=document.getElementById('crop-mode-select');
@@ -1893,32 +1953,8 @@ body>header,body>main,.crop-topbar{max-width:100%}
         function refreshPracticeBar(){
             const bar=document.getElementById('practice-bar');
             if(bar)bar.classList.toggle('open',isPracticeMode());
-            const sel=currentPracticeSelection();
-            const sec=PRACTICE_SECTIONS[sel.section];
-            const preset=practicePresetCount(sel.book,sel.unit,sel.section);
-            const idxSel=document.getElementById('prIndex');
-            if(idxSel&&idxSel.options.length!==12){
-                idxSel.innerHTML='';
-                for(let i=1;i<=12;i++){
-                    const o=document.createElement('option');o.value=i;
-                    o.textContent='第'+i+(sec.kind==='pattern'?'句':'題');
-                    idxSel.appendChild(o);
-                }
-            }else if(idxSel){
-                [...idxSel.options].forEach((o,i)=>{
-                    o.textContent='第'+(i+1)+(sec.kind==='pattern'?'句':'題');
-                });
-            }
-            document.getElementById('prIndexLabel').textContent=sec.kind==='pattern'?'起始句號':'起始題號';
-            document.getElementById('prNamePreview').textContent=
-                `自動名稱：${practiceName(sel.book,sel.unit,sel.section,sel.index)}（下一張自動 +1，可改）・`+
-                `此段預設${sec.kind==='pattern'?'句':'題'}數約 ${preset}，選項 1–12，超過請填自訂編號。`;
         }
         document.getElementById('crop-mode-select').addEventListener('change',refreshPracticeBar);
-        ['prBook','prUnit','prSection','prIndex','prIndexCustom','prRatio'].forEach(id=>{
-            document.getElementById(id).addEventListener('input',refreshPracticeBar);
-            document.getElementById(id).addEventListener('change',refreshPracticeBar);
-        });
         refreshPracticeBar();
         /* 依比例調整偵測框：以框中心為準，在頁面範圍內縮放；free 不動 */
         function practiceRatioBox(box,pageNum,ratio){
@@ -2103,7 +2139,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             return {picked,excluded:Math.max(0,total-picked.length),found:total};
         }
 
-        window.__practice={name:practiceName,preset:practicePresetCount,selection:currentPracticeSelection,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul};
+        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul};
 
         // 綁定上傳事件
         fileInputTop.addEventListener('change', handleFileSelect);
@@ -2144,8 +2180,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 const cropModeSelect = document.getElementById('crop-mode-select');
                 const genericMode = cropModeSelect && cropModeSelect.value === 'generic';
                 const practiceMode = cropModeSelect && cropModeSelect.value === 'practice';
-                const practiceSel = practiceMode ? currentPracticeSelection() : null;
-                let practiceNextIndex = practiceSel ? practiceSel.index : 1;
+                const practiceRatio = practiceMode ? currentPracticeRatio() : '4:3';
 
                 // 篩選出在目前 PDF 總頁數範圍內的參考詞彙頁碼
                 const validVocabs = (genericMode||practiceMode) ? [] : VOCAB_DATABASE.filter(v => v.pdfPage <= pdfDoc.numPages);
@@ -2200,7 +2235,11 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     practiceExcludedCount += allCandidates.length - inRange.length;
                     const ranges = (practiceRangeInfo.ranges.length)
                         ? practiceRangeInfo.ranges : [null];
-                    for (const range of ranges) {
+                    /* 冊別/單元全自動偵測（檔名+PDF文字），每單元3張依序對話一/對話二/看圖說故事 */
+                    const practiceDetect = detectPracticeBookUnit(
+                        pageTextItems, pdfDoc.numPages, file.name, practiceRangeInfo.ranges);
+                    window.__practiceDetected = practiceDetect;
+                    ranges.forEach((range, rangeIdx) => {
                         const group = range
                             ? inRange.filter(c => {
                                 const pos = c.pageNum + (c.box[1] + c.box[3] / 2);
@@ -2209,11 +2248,16 @@ body>header,body>main,.crop-topbar{max-width:100%}
                             : inRange;
                         const {picked, excluded} = practicePickTop3(group);
                         practiceExcludedCount += excluded;
-                        for (const c of picked)
+                        picked.forEach((c, pickIdx) => {
+                            const section = PRACTICE_AUTO_SECTIONS[pickIdx] || 'story';
                             (practiceBlocksByPage[c.pageNum] =
                                 practiceBlocksByPage[c.pageNum] || [])
-                                .push({name:'', box:c.box, nameSource:'none'});
-                    }
+                                .push({name:'', box:c.box, nameSource:'none',
+                                    practice:{book:practiceDetect.book,
+                                        unit:practiceDetect.units[rangeIdx]||'',
+                                        section:section, index:1}});
+                        });
+                    });
                     for (const pg of Object.keys(practiceBlocksByPage))
                         practiceBlocksByPage[pg].sort((a,b)=>a.box[1]-b.box[1]||a.box[0]-b.box[0]);
                 }
@@ -2240,14 +2284,12 @@ body>header,body>main,.crop-topbar{max-width:100%}
                         let itemBox = [...block.box];
                         let practiceMeta = null;
                         if (practiceMode) {
-                            /* 綜合活動：名稱自動帶入、批次題號遞增，不用偵測到的詞彙名 */
-                            practiceMeta = {book:practiceSel.book,unit:practiceSel.unit,
-                                section:practiceSel.section,index:practiceNextIndex};
-                            finalName = practiceName(practiceMeta.book,practiceMeta.unit,
+                            /* 綜合活動：冊別/單元/段落全依偵測，名稱自動帶入（可手改） */
+                            practiceMeta = block.practice || {book:'',unit:'',section:'dialogue1',index:1};
+                            finalName = practiceAutoName(practiceMeta.book,practiceMeta.unit,
                                 practiceMeta.section,practiceMeta.index);
-                            practiceNextIndex++;
                             nameSource = 'practice';
-                            itemBox = practiceRatioBox(block.box,pageNum,practiceSel.ratio);
+                            itemBox = practiceRatioBox(block.box,pageNum,practiceRatio);
                         } else if (block.name) matchedFromPdfCount++;
 
                         progressDetail.textContent = `正在精準裁切：「${finalName}」...`;
@@ -2255,7 +2297,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
 
                         croppedItems.push({
                             id: itemId,
-                            unit: practiceMode ? practiceSel.unit : unitNum,
+                            unit: practiceMode ? (practiceMeta&&practiceMeta.unit?practiceMeta.unit:0) : unitNum,
                             pdfPage: pageNum,
                             name: finalName,
                             defaultName: finalName,
@@ -2291,11 +2333,14 @@ body>header,body>main,.crop-topbar{max-width:100%}
                             + (croppedItems.length < practiceExpected
                                 ? ` 本次只偵測到 ${croppedItems.length} 張（每單元應有 3 張），不足的請用「新增詞彙框」手動框選補齊。`
                                 : '');
+                        const detectNote = (window.__practiceDetected&&window.__practiceDetected.book)
+                            ? `偵測為第${window.__practiceDetected.book}冊${window.__practiceDetected.units.filter(Boolean).length?'單元'+window.__practiceDetected.units.filter(Boolean).join('、'):''}，`
+                            : '未偵測到冊別/單元，名稱與分類可在卡片或存圖庫預覽手改，';
                         extractSummary.textContent = croppedItems.length
-                            ? `綜合活動情境圖 ${croppedItems.length} 張（${practiceName(practiceSel.book,practiceSel.unit,practiceSel.section,practiceSel.index)} 起，題號自動遞增）`
+                            ? `綜合活動情境圖 ${croppedItems.length} 張（${detectNote}每單元依序對話練習一／對話練習二／看圖說故事）`
                             : `共 ${pdfDoc.numPages} 頁，區間內未偵測到圖塊（可使用「新增詞彙框」手動框選）`;
                         showStatusBanner(croppedItems.length&&practiceRangeInfo.found?'success':'info', croppedItems.length
-                            ? `已裁切 ${croppedItems.length} 張綜合活動情境圖。${rangeNote}名稱已自動帶入並遞增，點圖片可用紅框拖曳微調，確認後按「存到雲端圖庫」。`
+                            ? `已裁切 ${croppedItems.length} 張綜合活動情境圖。${rangeNote}名稱已依偵測自動帶入，點圖片可用紅框拖曳微調，確認後按「存到雲端圖庫」。`
                             : `已載入「${file.name}」（共 ${pdfDoc.numPages} 頁），區間內未自動偵測到圖塊。${rangeNote}`);
                     } else if (croppedItems.length === 0) {
                         extractSummary.textContent = `共 ${pdfDoc.numPages} 頁（可使用右側「新增詞彙框」）`;
@@ -3106,16 +3151,20 @@ body>header,body>main,.crop-topbar{max-width:100%}
 
                 let defaultNewBox = [0.05, 0.14, 0.45, 0.38];
                 if (practiceMode) {
-                    const sel = currentPracticeSelection();
-                    const used = croppedItems.filter(i=>i.practice&&i.practice.book===sel.book&&
-                        i.practice.unit===sel.unit&&i.practice.section===sel.section)
-                        .map(i=>i.practice.index);
-                    let nextIdx = sel.index;
+                    /* 手動補框：沿用偵測到的冊別/單元，補第一個缺的段落（對話一→對話二→看圖說故事） */
+                    const det = window.__practiceDetected || {book:'',units:[]};
+                    const existing = croppedItems.filter(i=>i.practice);
+                    const book = (existing[0]&&existing[0].practice.book) || det.book || '';
+                    const unit = (existing[0]&&existing[0].practice.unit) || det.units[0] || '';
+                    const sameUnit = existing.filter(i=>String(i.practice.book)===String(book)&&String(i.practice.unit)===String(unit));
+                    let section = PRACTICE_AUTO_SECTIONS.find(sec=>!sameUnit.some(i=>i.practice.section===sec)) || 'story';
+                    const used = sameUnit.filter(i=>i.practice.section===section).map(i=>i.practice.index);
+                    let nextIdx = 1;
                     while (used.includes(nextIdx)) nextIdx++;
-                    window.__practicePending = {book:sel.book,unit:sel.unit,section:sel.section,index:nextIdx};
-                    modalVocabNameInput.value = practiceName(sel.book,sel.unit,sel.section,nextIdx);
-                    document.getElementById('modal-vocab-unit').value = String(sel.unit);
-                    defaultNewBox = practiceRatioBox([0.08,0.12,0.84,0.63],targetPage,sel.ratio);
+                    window.__practicePending = {book:book,unit:unit,section:section,index:nextIdx};
+                    modalVocabNameInput.value = practiceAutoName(book,unit,section,nextIdx);
+                    document.getElementById('modal-vocab-unit').value = String(unit||0);
+                    defaultNewBox = practiceRatioBox([0.08,0.12,0.84,0.63],targetPage,currentPracticeRatio());
                 } else {
                     window.__practicePending = null;
                     const detected = detectVocabNameInBox(targetPage, defaultNewBox);
@@ -3803,13 +3852,22 @@ body>header,body>main,.crop-topbar{max-width:100%}
           var modeLabel=modeSel&&modeSel.value==='generic'?'通用模式':
             (modeSel&&modeSel.value==='practice'?'綜合活動圖片模式':'教育部教材模式');
           var practiceItems=items.filter(function(i){return i.practice});
-          var synthNext=null;
           if(modeSel&&modeSel.value==='practice'&&window.__practice){
-            var psel=window.__practice.selection();synthNext=psel.index;
+            /* 無 metadata 的手動框：沿用已偵測冊別/單元，補缺的段落，不讀已移除的選擇列 */
+            var det=window.__practiceDetected||{book:'',units:[]};
+            var baseBook=(practiceItems[0]&&practiceItems[0].practice.book)||det.book||'';
+            var baseUnit=(practiceItems[0]&&practiceItems[0].practice.unit)||det.units[0]||'';
             items.forEach(function(i){if(!i.practice){
-              i.practice={book:psel.book,unit:psel.unit,section:psel.section,index:synthNext++};
+              var same=items.filter(function(x){return x.practice&&String(x.practice.book)===String(baseBook)&&String(x.practice.unit)===String(baseUnit)});
+              var section=window.__practice.autoSections.find(function(sec){
+                return !same.some(function(x){return x.practice.section===sec})})||'story';
+              var used=same.filter(function(x){return x.practice.section===section})
+                .map(function(x){return x.practice.index});
+              var idx=1;while(used.indexOf(idx)>=0)idx++;
+              i.practice={book:baseBook,unit:baseUnit,section:section,index:idx};
+              if(!i.unit&&baseUnit)i.unit=baseUnit;
               if(!i.name||i.nameSource==='none'||/^詞彙_\d+$/.test(i.name.trim())||/^自訂詞彙_/.test(i.name.trim())){
-                i.name=window.__practice.name(i.practice.book,i.practice.unit,i.practice.section,i.practice.index);
+                i.name=window.__practice.autoName(i.practice.book,i.practice.unit,i.practice.section,i.practice.index);
                 i.defaultName=i.name;i.nameSource='practice'}
               practiceItems.push(i)}});
           }
