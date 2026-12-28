@@ -954,7 +954,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
     </div>
     <div class="cl-modal" id="clUploadModal" role="dialog" aria-modal="true" aria-label="存到雲端圖庫">
         <div class="cl-mbox"><h3 id="clUploadTitle">☁️ 存到雲端圖庫</h3>
-        <p>逐張確認名稱與狀態後再上傳。圖片會先壓縮（最長邊約 900px、目標每張 ≤120KB）；同名圖預設不覆蓋，內容重複只合併名稱、不重複存大檔。取消不會寫入雲端。</p>
+        <p>逐張確認名稱與狀態後再上傳。圖片會先壓縮（最長邊約 900px、目標每張 ≤120KB）；⚠ 提醒：同名圖預設勾選、將覆蓋圖庫原圖，不想覆蓋請取消勾選；內容重複只合併名稱、不重複存大檔。取消不會寫入雲端。</p>
         <div class="cl-fields">
             <label class="cl-field">冊別（例：7）<input type="text" id="clBook" inputmode="numeric" placeholder="未分類"></label>
             <label class="cl-field">單元（例：3）<input type="text" id="clUnit" inputmode="numeric" placeholder="依各張單元"></label>
@@ -3937,15 +3937,23 @@ body>header,body>main,.crop-topbar{max-width:100%}
             else if(byHashFor(e)||seenHash[e.hash]){e.status='內容重複';e.dupRec=byHashFor(e)||seenHash[e.hash]}
             else if(byNameFor(e)||seenName[name]){e.status='同名已有圖';e.sameRec=byNameFor(e)||seenName[name]}
             else e.status='新圖';
+            /* 同名預設覆蓋；老師手動取消過覆蓋勾選就尊重，不被重新分類蓋回 */
+            if(e.status==='同名已有圖'){if(!e.overwriteTouched)e.overwrite=true}
+            else e.overwrite=false;
             if(e.hash&&!seenHash[e.hash])seenHash[e.hash]=e;
             if(name&&!seenName[name])seenName[name]=e;
           })}
         function statusText(e){
           if(e.status==='內容重複')return '內容重複（圖庫已有相同圖片'+(e.dupRec&&e.dupRec.names?'「'+namesOf(e.dupRec).join('、')+'」':'')+'；勾選只合併名稱，不重複存大檔）';
-          if(e.status==='同名已有圖')return '同名已有圖（預設不覆蓋；要換圖請逐張勾選「覆蓋同名圖」）';
+          if(e.status==='同名已有圖')return e.overwrite?'同名已有圖・將覆蓋（預設勾選；不想覆蓋請取消勾選）':'同名已有圖・未勾選覆蓋（不會覆蓋原圖）';
           if(e.status==='名稱未填')return '名稱未填（填好名稱才能上傳）';
           if(e.status==='無法讀取')return '無法讀取（這張圖片損壞或格式不支援，會略過，不影響其他張）';
           return '新圖'}
+        function applyUploadDefaults(){
+          /* 預設勾選：新圖＋同名已有圖（同名同時預設覆蓋）；內容重複/未命名/無法讀取不勾 */
+          prepared.forEach(function(e){
+            e.checked=e.status==='新圖'||e.status==='同名已有圖';
+            e.overwrite=e.status==='同名已有圖';e.overwriteTouched=false})}
         function renderPrepared(){
           var box=$('clUploadList');box.innerHTML='';
           prepared.forEach(function(e,i){
@@ -3970,7 +3978,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
               '</div>';
             box.appendChild(row);
             row.querySelector('.cl-inc').addEventListener('change',function(ev){e.checked=ev.target.checked;updateUploadSummary()});
-            row.querySelector('.cl-over').addEventListener('change',function(ev){e.overwrite=ev.target.checked;updateUploadSummary()});
+            row.querySelector('.cl-over').addEventListener('change',function(ev){e.overwrite=ev.target.checked;e.overwriteTouched=true;refreshRowBadges();updateUploadSummary()});
             var applyBox=row.querySelector('.cl-apply');
             if(applyBox)applyBox.addEventListener('change',function(ev){e.apply=ev.target.checked;updateUploadSummary()});
             row.querySelector('.cl-name').addEventListener('input',function(ev){
@@ -4000,6 +4008,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             if(e.practice)badges+='<span class="cl-badge cl-practice">'+esc(practiceLabel({category:'practice',book:e.practice.book,unit:e.practice.unit,section:e.practice.section,index:e.practice.index}))+'</span>';
             row.querySelector('.cl-badges').innerHTML=badges;
             row.querySelector('.cl-overwrap').style.display=e.status==='同名已有圖'?'flex':'none';
+            row.querySelector('.cl-over').checked=!!e.overwrite;
             var inc=row.querySelector('.cl-inc');inc.disabled=e.status==='名稱未填'||!!e.broken;
             inc.checked=!!e.checked&&e.status!=='名稱未填'&&!e.broken;
           })}
@@ -4009,8 +4018,9 @@ body>header,body>main,.crop-topbar{max-width:100%}
           var sel=selectedPrepared(),before=sel.reduce(function(s,e){return s+e.origSize},0),
               after=sel.reduce(function(s,e){return s+e.size},0),wb=writeBytes();
           var applyN=sel.filter(function(e){return e.practice&&e.apply}).length;
+          var overN=sel.filter(function(e){return e.status==='同名已有圖'&&e.overwrite}).length;
           $('clUploadSummary').textContent='已勾選 '+sel.length+'／'+prepared.length+' 張；壓縮前約 '+fmtSize(before)+'，壓縮後約 '+fmtSize(after)+
-            '，實際寫入雲端約 '+fmtSize(wb)+(applyN?'；其中 '+applyN+' 張勾選同時套用到共用版（按上傳會再確認）。':'。')+
+            '，實際寫入雲端約 '+fmtSize(wb)+(overN?'；其中 '+overN+' 張同名圖將覆蓋圖庫原圖':'')+(applyN?'；其中 '+applyN+' 張勾選同時套用到共用版（按上傳會再確認）。':'。')+
             (zipMeta?'ZIP 略過非圖片 '+zipMeta.skipped+' 個、無法讀取 '+zipMeta.failed+' 張。':'')+
             (wb>20*1048576?'⚠ 單批超過 20 MB，按上傳時會再確認。':'')+
             (sel.length>300?'⚠ 單批超過 300 張，按上傳時會再確認。':'');
@@ -4069,7 +4079,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     source:$('clSource').value.trim()}})})}));
           }).then(function(list){
             prepared=list;classifyAll();
-            prepared.forEach(function(e){e.checked=e.status==='新圖'}); /* 預設只勾未重複新圖（含可補缺圖） */
+            applyUploadDefaults(); /* 新圖＋同名圖預設勾選，同名預設覆蓋 */
             renderPrepared();
           }).catch(function(err){
             $('clUploadList').innerHTML='<p class="cl-note">準備上傳失敗：'+esc(err.message)+'。請確認網路後再試一次（尚未寫入雲端）。</p>'});
@@ -4158,14 +4168,16 @@ body>header,body>main,.crop-topbar{max-width:100%}
                   var rec1=mergedIndex(dup,e,parseNumOrStr(e.book==null||e.book==='' ?book:e.book),parseNumOrStr(e.unit==null||e.unit===''?(e.item&&e.item.unit?e.item.unit:unit):e.unit),e.source||source);
                   await fbPut('/imagesIndex/'+encodeURIComponent(rec1.id)+'.json',rec1);
                   Object.assign(dup,rec1);e.savedId=rec1.id;
-                }else if(e.status==='同名已有圖'&&e.overwrite&&e.sameRec&&e.sameRec.id){
-                  var target=e.sameRec;
-                  await fbPut('/images/'+encodeURIComponent(target.id)+'.json',{data:e.dataUrl});
+                }else if(e.status==='同名已有圖'&&e.overwrite&&e.sameRec&&(e.sameRec.id||e.sameRec.savedId)){
+                  /* sameRec 可能是圖庫紀錄，或同批先上傳的同名圖（savedId） */
+                  var targetId=e.sameRec.id||e.sameRec.savedId;
+                  var target=indexList.filter(function(r){return r.id===targetId})[0]||e.sameRec;
+                  await fbPut('/images/'+encodeURIComponent(targetId)+'.json',{data:e.dataUrl});
                   var rec2=mergedIndex(target,e,parseNumOrStr(e.book==null||e.book==='' ?book:e.book),parseNumOrStr(e.unit==null||e.unit===''?(e.item&&e.item.unit?e.item.unit:unit):e.unit),e.source||source);
-                  rec2.src=e.name.trim()+'.'+extOf(e.dataUrl);rec2.legacy=false;
+                  rec2.id=targetId;rec2.src=e.name.trim()+'.'+extOf(e.dataUrl);rec2.legacy=false;
                   rec2.size=e.size;rec2.hash=e.hash;
-                  await fbPut('/imagesIndex/'+encodeURIComponent(target.id)+'.json',rec2);
-                  Object.assign(target,rec2);dataCache[target.id]=e.dataUrl;e.savedId=target.id;
+                  await fbPut('/imagesIndex/'+encodeURIComponent(targetId)+'.json',rec2);
+                  Object.assign(target,rec2);dataCache[targetId]=e.dataUrl;e.savedId=targetId;
                 }else{
                   var id=newId();
                   await fbPut('/images/'+encodeURIComponent(id)+'.json',{data:e.dataUrl});
@@ -4279,7 +4291,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             }
             zipMeta.failed=failed;
             prepared=list;classifyAll();
-            prepared.forEach(function(e){e.checked=e.status==='新圖'});
+            applyUploadDefaults(); /* ZIP 同上：同名預設勾選覆蓋 */
             renderPrepared();
             if(!unlocked)$('clUploadSummary').textContent+=' 目前未解鎖：可先預覽，按「確認上傳」時會要求老師密碼。';
           })().catch(function(err){
