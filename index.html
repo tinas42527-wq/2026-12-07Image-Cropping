@@ -158,7 +158,8 @@
         body #crop-mode-select { border-color: #c4d8ea !important; color: #2b6ea8 !important; background-color: #eaf3fb !important; }
     
 /* 去字編輯器（2026-12-28 簡單版） */
-#detext-modal{position:fixed;inset:0;background:rgba(15,23,42,.78);z-index:90;display:none;align-items:center;justify-content:center;padding:12px}
+#detext-modal{position:fixed;inset:0;background:rgba(15,23,42,.78);z-index:3000;display:none;align-items:center;justify-content:center;padding:12px;pointer-events:auto}
+#crop-detext-btn,#clIeDeText{position:relative;z-index:5;pointer-events:auto!important;cursor:pointer}
 #detext-modal.open{display:flex}
 .dt-shell{background:#fff;border-radius:16px;width:min(96vw,980px);max-height:96dvh;display:flex;flex-direction:column;overflow:hidden}
 .dt-head{padding:14px 18px 8px}.dt-head h3{margin:0;font-size:18px}.dt-head p{margin:4px 0 0;font-size:13px;color:#64748b}
@@ -718,7 +719,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
  #crop-modal .cm-body{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,55dvh) minmax(0,1fr)!important;gap:10px!important;padding:10px!important}
  #crop-modal .cm-left{height:55dvh!important;max-height:55dvh!important;padding:10px!important}
  #modal-crop-viewport{flex:1 1 auto!important;min-height:0!important;height:auto!important}
- #crop-modal .cm-left .crop-zoombar{display:grid!important;grid-template-columns:38px 44px 38px minmax(0,1fr) minmax(0,1.15fr)!important;gap:6px!important;overflow:hidden!important}
+ #crop-modal .cm-left .crop-zoombar{display:grid!important;grid-template-columns:34px 40px 34px minmax(0,1fr) minmax(0,1fr) minmax(0,.9fr)!important;gap:5px!important;overflow:hidden!important}
  #crop-modal .cm-left .crop-zoombar button.crop-zoom-btn:not(.hidden):not(#close-modal){width:100%!important;min-width:0!important;padding:0 4px!important;height:40px!important;min-height:40px!important;max-height:40px!important;font-size:13.5px!important}
  #crop-zoom-label{min-width:44px!important;font-size:13.5px!important}
  #crop-modal .cm-shell .cm-foot{display:flex!important;flex-wrap:nowrap!important}
@@ -1219,8 +1220,8 @@ body>header,body>main,.crop-topbar{max-width:100%}
     </div>
 
     <script>
-        // 設定 PDF.js Worker
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        // 設定 PDF.js Worker（CDN 載入失敗時不讓整頁按鈕失效）
+        if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
         /**
          * 預設版面座標資料庫（僅提供頁碼與初始參考位置，實際裁切框會優先依據該頁詞彙標題與圖文區塊精準對齊，詞彙名稱與檔名一律由裁切圖片內文字決定）
@@ -3422,7 +3423,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
         });
         document.getElementById('crop-detext-btn').addEventListener('click', () => {
             const pageNum = getActivePageNum();
-            if (!pageNum || !pageCanvases[pageNum]) return;
+            if (!pageNum || !pageCanvases[pageNum]) { alert('目前沒有可去字的圖片，請先上傳 PDF 並開啟微調。'); return; }
             const raw = cropFromPage(pageNum,
                 [currentBoxPct.x/100, currentBoxPct.y/100, currentBoxPct.w/100, currentBoxPct.h/100],
                 { shape: window._cropShape, eraseAreas: window._eraseAreas || [], deTextStrokes: [], noTrim: true });
