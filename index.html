@@ -156,7 +156,22 @@
         body select, body input[type="text"] { background-color: #fbfef2; }
         body #crop-shape-select, body #modal-vocab-unit { border-color: #c4d8ea !important; border-radius: .6rem; color: #3f4f5e; background-color: #fbfef2; }
         body #crop-mode-select { border-color: #c4d8ea !important; color: #2b6ea8 !important; background-color: #eaf3fb !important; }
-    </style>
+    
+/* 去字編輯器（2026-12-28 簡單版） */
+#detext-modal{position:fixed;inset:0;background:rgba(15,23,42,.78);z-index:90;display:none;align-items:center;justify-content:center;padding:12px}
+#detext-modal.open{display:flex}
+.dt-shell{background:#fff;border-radius:16px;width:min(96vw,980px);max-height:96dvh;display:flex;flex-direction:column;overflow:hidden}
+.dt-head{padding:14px 18px 8px}.dt-head h3{margin:0;font-size:18px}.dt-head p{margin:4px 0 0;font-size:13px;color:#64748b}
+.dt-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 18px}
+.dt-tools button{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;font-weight:700;cursor:pointer}
+.dt-tools button.primary{background:#2563eb;color:#fff;border-color:#2563eb}
+.dt-tools label{font-size:13px;font-weight:700;color:#475569;display:flex;align-items:center;gap:6px}
+.dt-stage{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;background:#f1f5f9;padding:10px;min-height:200px}
+#detext-canvas{max-width:100%;max-height:62dvh;touch-action:none;cursor:crosshair;background:#fff;box-shadow:0 2px 14px rgba(15,23,42,.18)}
+.dt-foot{display:flex;justify-content:flex-end;gap:10px;padding:12px 18px;border-top:1px solid #e2e8f0}
+.dt-foot button{min-height:44px;padding:0 20px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;font-weight:700;cursor:pointer}
+.dt-foot button.primary{background:#2563eb;color:#fff;border-color:#2563eb}
+</style>
 <style id="fresh-palette-20261226">/* 一頁一色系（藍）、無粉色點綴（危險/答錯改琥珀） */
 body{background:linear-gradient(160deg,#f0f3fe 0%,#f0f3fe 34%,#e2e9fb 68%,#e2e9fb 100%)!important;color:#333876}
 a[href*="portal.html"]{border-color:#dde6fb!important;background:rgba(255,255,255,.9)!important;color:#4b586b!important}
@@ -1001,6 +1016,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             <button type="button" class="cl-btn" id="clIeFlip">⇋ 水平翻轉</button>
             <label class="cl-btn" for="clIeFile">換新圖片</label><input type="file" id="clIeFile" accept="image/*" class="hidden" style="display:none">
             <select id="clIeMaxSide" aria-label="輸出最長邊"><option value="900">最長邊 900px</option><option value="750">最長邊 750px</option><option value="600">最長邊 600px</option><option value="480">最長邊 480px</option></select>
+            <button type="button" class="cl-btn" id="clIeDeText">🧹 去字</button>
             <button type="button" class="cl-btn" id="clIeRestore">還原原圖</button>
         </div>
         <div class="cl-ie-out"><img id="clIeOutImg" alt="修改後預覽" decoding="async"><div><b>修改後預覽</b><div class="cl-meta" id="clIeInfo">正在計算…</div></div></div>
@@ -1050,6 +1066,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
                         <button type="button" class="crop-zoom-btn" id="crop-zoom-in" aria-label="放大課本頁面">＋</button>
                         <button type="button" class="crop-zoom-btn" id="crop-zoom-fit">適合寬度</button>
                         <button type="button" class="crop-zoom-btn" id="crop-pan-toggle" aria-pressed="false">✋ 移動畫面</button>
+                        <button type="button" class="crop-zoom-btn" id="crop-detext-btn">🧹 去字</button>
                         <span class="crop-zoom-hint">按＋放大，拖紅框四角調整範圍</span>
                     </div>
                     <div id="modal-crop-viewport">
@@ -1166,6 +1183,25 @@ body>header,body>main,.crop-topbar{max-width:100%}
         </div>
     </div>
 
+
+    <!-- 去字編輯器：塗抹文字→周圍顏色補色→預覽確認 -->
+    <div id="detext-modal" role="dialog" aria-modal="true" aria-label="刪除圖片文字">
+        <div class="dt-shell">
+            <div class="dt-head"><h3>去字：塗抹要刪除的文字</h3>
+            <p>用手指或滑鼠把文字塗滿，放開就會自動用周圍顏色補起來。複雜圖案可能留一點痕跡，請預覽確認再按完成。</p></div>
+            <div class="dt-tools">
+                <label>筆刷大小 <input type="range" id="detext-brush" min="8" max="120" value="52"></label>
+                <button type="button" id="detext-undo">↩ 復原一步</button>
+                <button type="button" id="detext-clear">全部清除</button>
+                <span id="detext-status" style="font-size:13px;color:#64748b"></span>
+            </div>
+            <div class="dt-stage"><canvas id="detext-canvas"></canvas></div>
+            <div class="dt-foot">
+                <button type="button" id="detext-cancel">取消（不改原圖）</button>
+                <button type="button" class="primary" id="detext-done">完成去字</button>
+            </div>
+        </div>
+    </div>
     <!-- 誤刪復原浮動提示條 (Undo Toast) -->
     <div id="undo-toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden">
         <div class="bg-slate-900/95 text-white px-5 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center space-x-4 text-sm backdrop-blur-sm">
@@ -2553,7 +2589,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 ) || null;
                 const updatedBox = refineBoxByPixelContent(canvas, item.defaultBox, titleTok);
                 item.box = updatedBox;
-                item.dataUrl = cropFromPage(item.pdfPage, updatedBox, { shape: 'rect', eraseAreas: item.eraseAreas || [] });
+                item.dataUrl = cropFromPage(item.pdfPage, updatedBox, { shape: 'rect', eraseAreas: item.eraseAreas || [], deTextStrokes: item.deTextStrokes || [] });
             });
             renderGallery();
         });
@@ -2685,11 +2721,183 @@ body>header,body>main,.crop-topbar{max-width:100%}
             progressPercent.textContent = `${pct}%`;
         }
 
+
+        /* ===== 去字（2026-12-28）：塗抹遮罩＋邊界顏色擴散補色 ===== */
+        function deTextInpaint(canvas, maskCanvas) {
+            const w = canvas.width, h = canvas.height;
+            const ctx = canvas.getContext('2d');
+            const img = ctx.getImageData(0, 0, w, h);
+            const mctx = maskCanvas.getContext('2d');
+            const mdata = mctx.getImageData(0, 0, w, h).data;
+            const d = img.data;
+            const masked = new Uint8Array(w * h);
+            let minX = w, minY = h, maxX = -1, maxY = -1, count = 0;
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                if (mdata[(y * w + x) * 4 + 3] > 10) {
+                    masked[y * w + x] = 1; count++;
+                    if (x < minX) minX = x; if (x > maxX) maxX = x;
+                    if (y < minY) minY = y; if (y > maxY) maxY = y;
+                }
+            }
+            if (!count) return canvas;
+            // 遮罩外擴幾像素，蓋掉文字抗鋸齒邊緣，避免深色被擴散進補色區
+            const dil = Math.max(2, Math.round(Math.min(w, h) * 0.006));
+            const srcMask = masked.slice();
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                if (!srcMask[y * w + x]) continue;
+                for (let dy = -dil; dy <= dil; dy++) for (let dx = -dil; dx <= dil; dx++) {
+                    const nx = x + dx, ny = y + dy;
+                    if (nx >= 0 && nx < w && ny >= 0 && ny < h) masked[ny * w + nx] = 1;
+                }
+            }
+            count = 0; for (let i = 0; i < w * h; i++) if (masked[i]) count++;
+            const alpha = new Uint8ClampedArray(w * h);
+            for (let i = 0; i < w * h; i++) alpha[i] = d[i * 4 + 3];
+            // 多源 BFS：由遮罩邊界往內逐層以已填鄰居平均補色（純色乾淨、漸層平滑）
+            const filled = new Uint8Array(w * h);
+            let frontier = [];
+            const x0 = Math.max(0, minX - 1), x1 = Math.min(w - 1, maxX + 1);
+            const y0 = Math.max(0, minY - 1), y1 = Math.min(h - 1, maxY + 1);
+            for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+                const i = y * w + x;
+                if (!masked[i]) continue;
+                if ((x > 0 && !masked[i - 1]) || (x < w - 1 && !masked[i + 1]) ||
+                    (y > 0 && !masked[i - w]) || (y < h - 1 && !masked[i + w])) frontier.push(i);
+            }
+            if (!frontier.length) frontier = [Math.floor(h / 2) * w + Math.floor(w / 2)];
+            let remaining = count;
+            while (frontier.length && remaining > 0) {
+                const next = [];
+                for (const i of frontier) {
+                    if (filled[i]) continue;
+                    const x = i % w, y = (i / w) | 0;
+                    let r = 0, g = 0, b = 0, n = 0;
+                    const nb = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
+                    for (const j of nb) {
+                        if (j < 0) continue;
+                        if (!masked[j] || filled[j]) { r += d[j * 4]; g += d[j * 4 + 1]; b += d[j * 4 + 2]; n++; }
+                    }
+                    if (!n) { next.push(i); continue; }
+                    d[i * 4] = r / n; d[i * 4 + 1] = g / n; d[i * 4 + 2] = b / n;
+                    filled[i] = 1; remaining--;
+                    for (const j of nb) if (j >= 0 && masked[j] && !filled[j]) next.push(j);
+                }
+                frontier = next;
+            }
+            for (let i = 0; i < w * h; i++) if (masked[i]) d[i * 4 + 3] = alpha[i];
+            ctx.putImageData(img, 0, 0);
+            return canvas;
+        }
+        function deTextMaskCanvas(w, h, strokes) {
+            const c = document.createElement('canvas'); c.width = w; c.height = h;
+            const ctx = c.getContext('2d');
+            ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff';
+            ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            (strokes || []).forEach(st => {
+                if (!st.pts || !st.pts.length) return;
+                ctx.lineWidth = Math.max(2, st.r * w * 2);
+                ctx.beginPath();
+                st.pts.forEach((pt, i) => {
+                    const X = pt[0] * w, Y = pt[1] * h;
+                    i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y);
+                });
+                if (st.pts.length === 1) ctx.lineTo(st.pts[0][0] * w + 0.1, st.pts[0][1] * h);
+                ctx.stroke();
+            });
+            return c;
+        }
+        window.__deTextInpaint = deTextInpaint;
+        window.__deTextMaskCanvas = deTextMaskCanvas;
+        // 共用去字視窗：src 圖片、strokes 既有筆畫（正規化座標），完成回傳 {dataUrl, strokes}
+        (function deTextEditor() {
+            const modal = document.getElementById('detext-modal');
+            const canvas = document.getElementById('detext-canvas');
+            const brush = document.getElementById('detext-brush');
+            const status = document.getElementById('detext-status');
+            let base = null, strokes = [], drawing = null, onDone = null;
+            function render() {
+                if (!base) return;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(base, 0, 0);
+                const doneStrokes = drawing ? strokes.slice(0, -1) : strokes;
+                if (doneStrokes.length) {
+                    const mask = deTextMaskCanvas(canvas.width, canvas.height, doneStrokes);
+                    deTextInpaint(canvas, mask);
+                }
+                if (strokes.length) {
+                    // 塗抹中顯示半透明紅色遮罩提示範圍
+                    if (drawing) {
+                        const m2 = deTextMaskCanvas(canvas.width, canvas.height, [drawing]);
+                        const t = document.createElement('canvas'); t.width = canvas.width; t.height = canvas.height;
+                        const tc = t.getContext('2d'); tc.drawImage(m2, 0, 0);
+                        tc.globalCompositeOperation = 'source-in';
+                        tc.fillStyle = 'rgba(225,29,72,.45)'; tc.fillRect(0, 0, t.width, t.height);
+                        ctx.drawImage(t, 0, 0);
+                    }
+                }
+                status.textContent = strokes.length ? `已塗抹 ${strokes.length} 筆` : '尚未塗抹';
+            }
+            window.openDeTextEditor = function (src, initStrokes, done) {
+                const img = new Image();
+                img.onload = () => {
+                    const scale = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+                    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+                    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+                    base = document.createElement('canvas');
+                    base.width = canvas.width; base.height = canvas.height;
+                    base.getContext('2d').drawImage(img, 0, 0, base.width, base.height);
+                    strokes = JSON.parse(JSON.stringify(initStrokes || []));
+                    drawing = null; onDone = done;
+                    modal.classList.add('open');
+                    render();
+                };
+                img.onerror = () => alert('圖片讀取失敗，無法去字');
+                img.src = src;
+            };
+            function pos(e) {
+                const r = canvas.getBoundingClientRect();
+                return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
+                        Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))];
+            }
+            canvas.addEventListener('pointerdown', e => {
+                if (!base) return;
+                e.preventDefault();
+                canvas.setPointerCapture(e.pointerId);
+                const r = canvas.getBoundingClientRect();
+                drawing = { r: (Number(brush.value) / 2) / r.width, pts: [pos(e)] };
+                strokes.push(drawing);
+                render();
+            });
+            canvas.addEventListener('pointermove', e => {
+                if (!drawing) return;
+                e.preventDefault();
+                const p = pos(e), last = drawing.pts[drawing.pts.length - 1];
+                if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.002) { drawing.pts.push(p); render(); }
+            });
+            function endStroke() { if (drawing) { drawing = null; render(); } }
+            canvas.addEventListener('pointerup', endStroke);
+            canvas.addEventListener('pointercancel', endStroke);
+            document.getElementById('detext-undo').addEventListener('click', () => { strokes.pop(); render(); });
+            document.getElementById('detext-clear').addEventListener('click', () => { strokes = []; render(); });
+            document.getElementById('detext-cancel').addEventListener('click', () => {
+                modal.classList.remove('open'); base = null; strokes = []; onDone = null;
+            });
+            document.getElementById('detext-done').addEventListener('click', () => {
+                drawing = null; render();
+                const result = { dataUrl: canvas.toDataURL('image/png'),
+                                 strokes: JSON.parse(JSON.stringify(strokes)) };
+                modal.classList.remove('open'); base = null;
+                if (onDone) onDone(result);
+                onDone = null;
+            });
+        })();
+
         // 執行單張裁切並自動去除多餘純白邊框 (Smart Trim)
         function cropFromPage(pageNum, box, opts) {
             const _shape = opts ? (opts.shape || 'rect') : window._cropShape;
             const _poly = opts ? (opts.polyPoints || []) : window._polyPoints;
             const _erase = opts ? (opts.eraseAreas || []) : window._eraseAreas;
+            const _deText = opts ? (opts.deTextStrokes || []) : (window._deTextStrokes || []);
             const sourceCanvas = pageCanvases[pageNum];
             if (!sourceCanvas) return '';
 
@@ -2716,6 +2924,10 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 _erase.forEach(area => { if (area.length < 3 || (area.page && area.page !== pageNum)) return; tCtx.beginPath(); area.forEach((pt,i)=>{ const X=(pt.x/100-rx)/rw*sw, Y=(pt.y/100-ry)/rh*sh; i?tCtx.lineTo(X,Y):tCtx.moveTo(X,Y); }); tCtx.closePath(); tCtx.fill(); });
             }
 
+            if (_deText && _deText.length) {
+                deTextInpaint(tempCanvas, deTextMaskCanvas(sw, sh, _deText));
+            }
+            if (opts && opts.noTrim) return tempCanvas.toDataURL('image/png');
             return trimCanvasWhitespace(tempCanvas, 12);
         }
 
@@ -3208,6 +3420,18 @@ body>header,body>main,.crop-topbar{max-width:100%}
             modalCropStage.style.cursor = cropPanMode ? 'grab' : 'crosshair';
             dragModeBadge.textContent = cropPanMode ? '移動畫面中' : '就緒';
         });
+        document.getElementById('crop-detext-btn').addEventListener('click', () => {
+            const pageNum = getActivePageNum();
+            if (!pageNum || !pageCanvases[pageNum]) return;
+            const raw = cropFromPage(pageNum,
+                [currentBoxPct.x/100, currentBoxPct.y/100, currentBoxPct.w/100, currentBoxPct.h/100],
+                { shape: window._cropShape, eraseAreas: window._eraseAreas || [], deTextStrokes: [], noTrim: true });
+            window.openDeTextEditor(raw, window._deTextStrokes || [], result => {
+                window._deTextStrokes = result.strokes;
+                updateModalUI();
+                dragModeBadge.textContent = result.strokes.length ? '已去字，套用變更後生效' : '就緒';
+            });
+        });
         // 平移模式：拖曳捲動畫面，不觸發紅框
         let panState = null;
         modalCropViewport.addEventListener('pointerdown', (e) => {
@@ -3303,7 +3527,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             modalPageCanvas.getContext('2d').drawImage(srcCanvas, 0, 0);
 
             const [rx, ry, rw, rh] = item.box;
-            resetCropShapeState(item.eraseAreas || []);
+            resetCropShapeState(item.eraseAreas || [], item.deTextStrokes || []);
             applyBoxPercentages(rx * 100, ry * 100, rw * 100, rh * 100, true);
             cropModal.classList.remove('hidden');
             initCropZoom();
@@ -3587,7 +3811,8 @@ body>header,body>main,.crop-topbar{max-width:100%}
             if (!pageNum || !pageCanvases[pageNum]) return;
             modalPreviewImg.src = cropFromPage(pageNum, [currentBoxPct.x/100, currentBoxPct.y/100, currentBoxPct.w/100, currentBoxPct.h/100]);
         }
-        function resetCropShapeState(eraseAreas) {
+        function resetCropShapeState(eraseAreas, deTextStrokes) {
+            window._deTextStrokes = JSON.parse(JSON.stringify(deTextStrokes || []));
             window._cropShape = 'rect'; window._polyPoints = []; window._eraseStrokes = [];
             window._eraseAreas = JSON.parse(JSON.stringify(eraseAreas || [])); window._eraseRect = null;
             const sel = document.getElementById('crop-shape-select'); if (sel) sel.value = 'rect';
@@ -3700,6 +3925,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     box: [...newBox],
                     dataUrl: modalPreviewImg.src,
                     eraseAreas: JSON.parse(JSON.stringify(window._eraseAreas || [])),
+                    deTextStrokes: JSON.parse(JSON.stringify(window._deTextStrokes || [])),
                     enabled: true,
                     nameSource: window.__practicePending ? 'practice' : 'manual',
                     practice: window.__practicePending || null
@@ -3725,6 +3951,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             croppedItems[currentEditingIndex].unit = Number(document.getElementById('modal-vocab-unit').value) || 0;
             croppedItems[currentEditingIndex].dataUrl = modalPreviewImg.src;
             croppedItems[currentEditingIndex].eraseAreas = JSON.parse(JSON.stringify(window._eraseAreas || []));
+            croppedItems[currentEditingIndex].deTextStrokes = JSON.parse(JSON.stringify(window._deTextStrokes || []));
             closeCropModal();
             renderGallery();
         });
@@ -4492,6 +4719,11 @@ body>header,body>main,.crop-topbar{max-width:100%}
         function closeImageEditor(){$('clImgEditModal').classList.remove('open');$('clIeSave').disabled=false;imgEd=null}
         $('clIeCancel').addEventListener('click',closeImageEditor);
         $('clIeCropReset').addEventListener('click',ieCropFull);
+        $('clIeDeText').addEventListener('click',function(){if(!imgEd)return;
+          window.openDeTextEditor(imgEd.working,[],function(result){
+            ieSetWorking(result.dataUrl);
+            ieSetStatus(result.strokes.length?'已去字預覽（尚未儲存），按「儲存修改」才會寫入圖庫。':'未塗抹，圖片未改變。');
+          })});
         $('clIeRestore').addEventListener('click',function(){if(!imgEd)return;
           $('clIeNames').value=namesOf(imgEd.rec).join('、');
           $('clIeBook').value=imgEd.rec.book==null?'':imgEd.rec.book;
