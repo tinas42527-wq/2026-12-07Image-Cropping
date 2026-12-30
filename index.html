@@ -798,7 +798,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
         <section id="practice-bar" aria-label="綜合活動圖片設定">
             <h2>🖼️ 綜合活動圖片模式</h2>
             <div class="pr-controls">
-                <p class="cl-note pr-note">只顯示「對話練習」到「聾人文化」之間的插圖，每單元 3 張自動命名（對話練習一／對話練習二／看圖說故事）。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
+                <p class="cl-note pr-note">只顯示「對話練習」到「聾人文化」之間的插圖，每單元 3 張自動命名（對話練習一／對話練習二／看圖說故事）；每段可再上傳多張，套用會附加顯示。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
                 <div class="pr-target" aria-label="上傳目標">
                     <span class="pr-target-label">上傳到：</span>
                     <label class="pr-field">冊別<select id="prBook" aria-label="上傳到第幾冊">
@@ -4441,8 +4441,8 @@ body>header,body>main,.crop-topbar{max-width:100%}
           if(rec.source===undefined)rec.source='';if(rec.legacy===undefined)rec.legacy=false;
           return rec}
         /* 直接套用到共用版（無 ?room= 後綴鍵）：
-           對話/看圖現行鍵 book{B}unit{U}Images/{dialogue-1|dialogue-2|story}=dataURL（每段一張，
-           直接套用只寫該 slotKey，不動其他段）；句型鍵 book{B}unit{U}Patterns/{0|1}
+           對話/看圖鍵 book{B}unit{U}Images/{dialogue-1|dialogue-2|story}=dataURL 陣列（每段可多張，
+           套用附加不覆蓋；相容舊版單張字串）；句型鍵 book{B}unit{U}Patterns/{0|1}
            ={title,formula,examples:[{g,z,imgId}],ts}，先讀現值只改該例句 imgId。 */
         function applyTargetText(e){var pr=e.practice;
           return practiceLabel({category:'practice',book:pr.book,unit:pr.unit,section:pr.section,index:pr.index})}
@@ -4468,9 +4468,13 @@ body>header,body>main,.crop-topbar{max-width:100%}
           var slot={dialogue1:'dialogue-1',dialogue2:'dialogue-2',story:'story'}[pr.section];
           if(!slot)return Promise.reject(new Error('未知段落 '+pr.section));
           var ibase='/book'+pr.book+'unit'+pr.unit+'Images';
-          return fbGet(ibase+'.json').then(function(){
-            /* 先讀現值確認可讀，再只寫該段 slotKey 子鍵，不覆蓋其他段 */
-            return fbPut(ibase+'/'+slot+'.json',e.dataUrl);
+          return fbGet(ibase+'/'+slot+'.json').then(function(cur){
+            /* 每段可多張：讀現值正規化為陣列後附加，不覆蓋既有圖；同圖不重複 */
+            var list=Array.isArray(cur)?cur.filter(function(x){return typeof x==='string'&&x})
+              :(cur&&typeof cur==='object'?Object.keys(cur).sort(function(a,b){return a-b}).map(function(k){return cur[k]}).filter(function(x){return typeof x==='string'&&x})
+              :(cur?[cur]:[]));
+            if(list.indexOf(e.dataUrl)<0)list.push(e.dataUrl);
+            return fbPut(ibase+'/'+slot+'.json',list);
           });
         }
         $('clUploadGo').addEventListener('click',function(){
@@ -4488,7 +4492,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             var lines=applySel.map(function(e){return '・'+applyTargetText(e)+'「'+e.name.trim()+'」'}).join('\n');
             if(!confirm('同時套用到共用版以下題目：\n'+lines+'\n\n'+
               '⚠ 已開啟的教室已封印，不會自動收到這張圖；那些教室需在該教室裡從雲端圖庫選圖。\n'+
-              '對話練習／看圖說故事現行每段共用一張圖，套用會成為該段目前顯示的圖；同段多張都勾選套用時，以最後一張為準。\n\n確定上傳並套用嗎？取消則完全不寫入。'))return;
+              '對話練習／看圖說故事每段可多張圖，套用會附加到該段一起顯示，不覆蓋既有圖；同段多張都勾選會全部加入。\n\n確定上傳並套用嗎？取消則完全不寫入。'))return;
           }
           var wb=writeBytes();
           if(wb>20*1048576&&!confirm('這一批實際寫入雲端約 '+fmtSize(wb)+'，超過 20 MB。確定仍要上傳嗎？'))return;
