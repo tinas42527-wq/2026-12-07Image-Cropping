@@ -2195,7 +2195,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             }
             return lines.map(l=>({
                 text:l.items.slice().sort((a,b)=>a.cx-b.cx).map(i=>i.str).join('')
-                    .replace(/[\s　【】\[\]（）()：:、，。．.]/g,''),
+                    .replace(/[\s　【】\[\]（）()：:、，。．.\u3105-\u312f\u02ca\u02c7\u02cb\u02d9]/g,''),
                 y0:l.y0,y1:l.y1,cy:l.cy,
                 x0:Math.min(...l.items.map(i=>i.x0==null?i.cx:i.x0)),
                 fontSize:Math.max(...l.items.map(i=>i.fontSize||0))
@@ -2209,13 +2209,16 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 totalText+=items.length;
                 for(const line of practiceHeadingLines(items)){
                     const t=line.text;
-                    if(!t||t.length>40)continue;
-                    /* 標題可含編號/後綴（如「三對話練習一」「聾人文化小知識」），
-                       但須出現在行首附近，避免內文句子誤判 */
+                    if(!t||t.length>60)continue;
+                    /* 標題可含編號/前綴/後綴（如「三對話練習一」「綜合活動對話練習」），
+                       注音已在 practiceHeadingLines 去除；標題字須在行首附近，
+                       或字體明顯較大，避免內文句子誤判 */
                     const head=t.replace(/^[0-9０-９一二三四五六七八九十]+[、.．)）]?/,'');
-                    if(/^對話練習[一二12]?/.test(head))
+                    const big=(line.fontSize||0)>=36;
+                    const nearHead=(kw)=>{const i=head.indexOf(kw);return i>=0&&i<=12&&(head.length<=14||(big&&head.length<=24))};
+                    if(nearHead('對話練習'))
                         starts.push({page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y1});
-                    if(/^聾人文化/.test(head))
+                    if(nearHead('聾人文化'))
                         ends.push({page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y0});
                 }
             }
@@ -2230,9 +2233,17 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     startPos:st.pos,endPos:numPages+1,missingEnd:true});
             }
             if(!ranges.length&&ends.length){
-                const en=ends[0];
-                ranges.push({startPage:1,startY:0,endPage:en.page,endY:en.y0,
-                    startPos:1,endPos:en.pos,missingStart:true});
+                /* 找不到「對話練習」標題（標題可能是圖片字）：不可從第1頁選，
+                   否則編者的話等前置頁大圖會被選進來。對話一/二/看圖說故事
+                   在聾人文化前幾頁，備援只取聾人文化前 6 頁（多單元逐段）。 */
+                let prevEndPos=1;
+                for(const en of ends){
+                    const startPos=Math.max(prevEndPos,en.page-5);
+                    if(startPos<en.pos)
+                        ranges.push({startPage:Math.floor(startPos),startY:startPos-Math.floor(startPos),
+                            endPage:en.page,endY:en.y0,startPos:startPos,endPos:en.pos,missingStart:true});
+                    prevEndPos=en.pos;
+                }
             }
             return {ranges,starts,ends,totalText,
                 found:ranges.length>0&&!ranges.some(r=>r.missingStart||r.missingEnd),
@@ -2314,6 +2325,30 @@ body>header,body>main,.crop-topbar{max-width:100%}
             }
             return list;
         }
+        /* 前置頁（編者的話/目錄等）不是情境圖，整頁排除 */
+        function practiceFrontMatterPages(textByPage,numPages){
+            const pages=new Set();
+            for(let pageNum=1;pageNum<=numPages;pageNum++){
+                for(const line of practiceHeadingLines(textByPage[pageNum]||[])){
+                    const t=line.text;
+                    if(t.length<=24&&/(編者的話|編者序|目錄|目次|版權頁|出版資訊|序言|前言)/.test(t)){
+                        pages.add(pageNum);break;
+                    }
+                }
+            }
+            return pages;
+        }
+        function practiceTextStats(pageNum,box){
+            const items=pageTextItems[pageNum]||[];
+            let chars=0;const lines=new Set();
+            for(const it of items){
+                if(it.cx>=box[0]&&it.cx<=box[0]+box[2]&&it.cy>=box[1]&&it.cy<=box[1]+box[3]){
+                    chars+=(it.str||'').replace(/\s/g,'').length;
+                    lines.add(Math.round(it.cy/0.014));
+                }
+            }
+            return {chars,lines:lines.size};
+        }
         /* 版面區塊備援（無內嵌圖片時）：排除文字密度高的區塊 */
         function practiceTextDense(pageNum,box){
             const items=pageTextItems[pageNum]||[];
@@ -2341,7 +2376,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             return {picked,excluded:Math.max(0,total-picked.length),found:total};
         }
 
-        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul,applyTarget:applyPracticeTargetToItems,resolvedTarget:practiceResolvedTarget,syncTargetFromDetection:syncPracticeTargetFromDetection,targetManual:practiceTargetManual};
+        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,frontMatterPages:practiceFrontMatterPages,textStats:practiceTextStats,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul,applyTarget:applyPracticeTargetToItems,resolvedTarget:practiceResolvedTarget,syncTargetFromDetection:syncPracticeTargetFromDetection,targetManual:practiceTargetManual};
 
         // 綁定上傳事件
         fileInputTop.addEventListener('change', handleFileSelect);
@@ -2432,9 +2467,18 @@ body>header,body>main,.crop-topbar{max-width:100%}
                             }
                         }
                     }
-                    const inRange = allCandidates.filter(c =>
+                    /* 排除編者的話等前置頁，以及整頁文字圖（框內文字很多的內嵌圖） */
+                    const frontPages = practiceFrontMatterPages(pageTextItems, pdfDoc.numPages);
+                    const sceneCandidates = allCandidates.filter(c => {
+                        if (frontPages.has(c.pageNum)) return false;
+                        const st = practiceTextStats(c.pageNum, c.box);
+                        if (st.chars >= 80 || st.lines >= 8) { practiceTextExcludedCount++; return false; }
+                        return true;
+                    });
+                    practiceExcludedCount += allCandidates.length - sceneCandidates.length;
+                    const inRange = sceneCandidates.filter(c =>
                         practiceBlockInRanges(c.pageNum, c.box, practiceRangeInfo));
-                    practiceExcludedCount += allCandidates.length - inRange.length;
+                    practiceExcludedCount += sceneCandidates.length - inRange.length;
                     const ranges = (practiceRangeInfo.ranges.length)
                         ? practiceRangeInfo.ranges : [null];
                     /* 冊別/單元偵測只當預設；老師已手動指定「上傳到」時以指定為準，不被偵測覆蓋 */
@@ -2545,7 +2589,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
                             ? `已找到「對話練習」與「聾人文化」標題，每單元只保留區間內最大 3 張插圖（對話一／對話二／看圖說故事），排除 ${practiceExcludedCount} 張區間外或碎片圖片${practiceTextExcludedCount?`、${practiceTextExcludedCount} 個文字區塊`:''}。`
                             : (practiceRangeInfo.totalText===0
                                 ? `⚠ 未找到「對話練習／聾人文化」標題（此 PDF 無文字層），尚未依區間篩選；以下只顯示插圖並取最大 3 張，請檢查是否為本單元圖片，必要時手動刪除或用「新增詞彙框」框選。`
-                                : `⚠ 未找到${practiceRangeInfo.missingStart?'「對話練習」':''}${practiceRangeInfo.missingStart&&practiceRangeInfo.missingEnd?'與':''}${practiceRangeInfo.missingEnd?'「聾人文化」':''}標題，區間篩選不完整；已排除確定在區間外的 ${practiceExcludedCount} 張，每單元最多保留 3 張，請檢查並手動刪除多餘圖片。`))
+                                : `⚠ 未找到${practiceRangeInfo.missingStart?'「對話練習」':''}${practiceRangeInfo.missingStart&&practiceRangeInfo.missingEnd?'與':''}${practiceRangeInfo.missingEnd?'「聾人文化」':''}標題，區間篩選不完整；已排除編者的話等前置頁與區間外共 ${practiceExcludedCount} 張，只取聾人文化前 6 頁、每單元最多保留 3 張，請檢查並手動刪除多餘圖片。`))
                             + (croppedItems.length < practiceExpected
                                 ? ` 本次只偵測到 ${croppedItems.length} 張（每單元應有 3 張），不足的請用「新增詞彙框」手動框選補齊。`
                                 : '');
