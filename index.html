@@ -550,6 +550,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
 #clCollapsed{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 #clCollapsed .cl-note{flex:1 1 220px;margin:0}
 #clMoreWrap{display:flex;justify-content:center;margin-top:14px}
+#clCollapsed[hidden],#clLibraryBody[hidden],#clMoreWrap[hidden]{display:none!important}
 .cl-libhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .cl-libhead h2{flex:1 1 auto;min-width:0}
 .cl-switch{display:inline-flex;align-items:center;gap:8px;font-weight:800;color:#2f5d8f}
@@ -609,7 +610,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
  #cloud-library{padding:14px}
  #clGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  .cl-controls input[type=search]{flex:1 1 100%;font-size:16px}
- .cl-controls select{flex:1 1 0}
+ .cl-controls select{flex:1 1 42%}
  .cl-mbox{padding:16px}
  .cl-row{gap:8px;padding:9px}
  .cl-row .cl-thumb{width:56px;height:56px}
@@ -944,11 +945,12 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 <input type="file" id="clZipFile" accept=".zip,application/zip" hidden>
             </div>
             <div class="cl-controls">
-                <input type="search" id="clSearch" placeholder="搜尋詞彙名稱、檔名或來源…" aria-label="搜尋圖庫">
+                <input type="search" id="clSearch" placeholder="搜尋詞彙、綜合活動、對話、檔名…" aria-label="搜尋圖庫">
                 <select id="clCategoryFilter" aria-label="分類篩選"><option value="__all">全部類型</option><option value="vocab">分類：詞彙</option><option value="practice">分類：綜合活動</option></select>
                 <select id="clSectionFilter" aria-label="綜合活動段落篩選"><option value="__all">全部段落</option><option value="pattern1">句型一</option><option value="pattern2">句型二</option><option value="dialogue1">對話練習一</option><option value="dialogue2">對話練習二</option><option value="story">看圖說故事</option></select>
                 <select id="clBookFilter" aria-label="冊別篩選"></select>
                 <select id="clUnitFilter" aria-label="單元篩選"></select>
+                <button type="button" class="cl-btn primary" id="clPracticeBtn">🖼️ 只看綜合活動</button>
                 <button type="button" class="cl-btn" id="clRefreshBtn">重新整理圖庫</button>
                 <button type="button" class="cl-btn" id="clZipBtn" disabled>勾選打包 ZIP（0張）</button>
                 <button type="button" class="cl-btn" id="clLockBtn">🔓 老師解鎖</button>
@@ -4104,12 +4106,24 @@ body>header,body>main,.crop-topbar{max-width:100%}
           return WORD_PAIRS}
         /* 推定分類：names（及檔名）任一詞屬於某冊某單元詞彙表即算該分類；同詞多處各算 */
         var PRACTICE_LABELS={pattern1:'句型一',pattern2:'句型二',dialogue1:'對話練習一',dialogue2:'對話練習二',story:'看圖說故事'};
-        function isPracticeRec(rec){return !!(rec&&rec.category==='practice')}
-        function practiceLabel(rec){if(!isPracticeRec(rec))return '';
-          var sec=PRACTICE_LABELS[rec.section]||rec.section||'綜合活動';
-          var isPat=rec.section==='pattern1'||rec.section==='pattern2';
-          return '綜合活動・'+bookLabel(metaVal(rec.book))+'・'+unitLabel(metaVal(rec.unit))+'・'+sec+
-            (rec.index!=null&&rec.index!==''?(isPat?'・第'+rec.index+'句':'・第'+rec.index+'題'):'')}
+        /* 綜合活動辨識：分類欄位、段落欄位、或名稱/檔名含段落字樣任一成立就算，
+           舊圖或另存新圖缺 category 時仍找得到（只在瀏覽端推定，不寫回雲端） */
+        function practiceInfo(rec){if(!rec)return null;
+          var txt=namesOf(rec).join(' ')+' '+(rec.src||'');
+          var sec=PRACTICE_LABELS[rec.section]?rec.section:'';
+          if(!sec){var order=['dialogue1','dialogue2','story','pattern1','pattern2'];
+            for(var i=0;i<order.length;i++)if(txt.indexOf(PRACTICE_LABELS[order[i]])>=0){sec=order[i];break}}
+          if(rec.category!=='practice'&&!sec&&txt.indexOf('綜合活動')<0)return null;
+          var m=/第\s*0*(\d+)\s*冊\s*單元\s*0*(\d+)/.exec(txt);
+          var im=/第\s*(\d+)\s*[題句]/.exec(txt);
+          return {book:metaVal(rec.book)||(m?m[1]:''),unit:metaVal(rec.unit)||(m?m[2]:''),
+            section:sec,index:(rec.index!=null&&rec.index!=='')?rec.index:(im?im[1]:'')}}
+        function isPracticeRec(rec){return !!practiceInfo(rec)}
+        function practiceLabel(rec){var info=practiceInfo(rec);if(!info)return '';
+          var sec=PRACTICE_LABELS[info.section]||'綜合活動';
+          var isPat=info.section==='pattern1'||info.section==='pattern2';
+          return '綜合活動・'+bookLabel(info.book)+'・'+unitLabel(info.unit)+'・'+sec+
+            (info.index!==''?(isPat?'・第'+info.index+'句':'・第'+info.index+'題'):'')}
         function inferredPairs(rec){if(isPracticeRec(rec))return[]; /* 情境圖不進詞彙推定 */
           var map=wordPairs(),out=[],seen={};
           var cands=namesOf(rec).slice();
@@ -4121,7 +4135,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
           return out}
         function metaVal(v){return v==null?'':String(v).trim()}
         function matchesCategory(rec,b,u){
-          var mb=metaVal(rec.book),mu=metaVal(rec.unit),pairs=inferredPairs(rec);
+          var pinfo=practiceInfo(rec),mb=pinfo?pinfo.book:metaVal(rec.book),mu=pinfo?pinfo.unit:metaVal(rec.unit),pairs=inferredPairs(rec);
           function bookOk(){if(b==='__all')return true;
             if(b==='')return mb===''&&pairs.length===0;
             return mb===b||pairs.some(function(p){return p.split('-')[0]===b})}
@@ -4518,9 +4532,14 @@ body>header,body>main,.crop-topbar{max-width:100%}
               }catch(err){fails.push(e.name.trim()+'（'+err.message+'）')}
             }
             btn.disabled=false;$('clUploadCancel').disabled=false;
-            var zm=zipMeta;
+            var zm=zipMeta,hadPractice=sel.some(function(e){return e.practice});
             $('clUploadModal').classList.remove('open');prepared=[];zipMeta=null;
-            renderLibrary();
+            if(hadPractice&&done){ /* 直接打開圖庫只看綜合活動，剛上傳的圖立刻看得到 */
+              $('clSearch').value='';$('clCategoryFilter').value='practice';$('clSectionFilter').value='__all';
+              $('clBookFilter').value='__all';$('clUnitFilter').value='__all';visibleCount=60;libraryOpen=true;
+              renderLibrary();
+              var lib=$('cloud-library');if(lib)lib.scrollIntoView({behavior:'smooth',block:'start'});
+            }else renderLibrary();
             showMsg('上傳完成','已存到雲端圖庫 '+done+' 張。'+
               (zm?'ZIP 略過非圖片 '+zm.skipped+' 個、無法讀取 '+zm.failed+' 張。':'')+
               (fails.length?'失敗 '+fails.length+' 張：'+fails.join('、')+'。':'')+
@@ -4658,21 +4677,31 @@ body>header,body>main,.crop-topbar{max-width:100%}
           var q=$('clSearch').value.trim().toLowerCase(),b=$('clBookFilter').value,u=$('clUnitFilter').value;
           var cat=$('clCategoryFilter')?$('clCategoryFilter').value:'__all';
           var sec=$('clSectionFilter')?$('clSectionFilter').value:'__all';
-          return indexList.filter(function(r){
-            if(cat==='practice'&&!isPracticeRec(r))return false;
-            if(cat==='vocab'&&isPracticeRec(r))return false;
-            if(sec!=='__all'&&!(isPracticeRec(r)&&r.section===sec))return false;
+          var qn=q.replace(/[\s　・]/g,'');
+          var list=indexList.filter(function(r){
+            var info=practiceInfo(r);
+            if(cat==='practice'&&!info)return false;
+            if(cat==='vocab'&&info)return false;
+            if(sec!=='__all'&&!(info&&info.section===sec))return false;
             if(!matchesCategory(r,b,u))return false;
-            if(q){var hay=(namesOf(r).join(' ')+' '+(r.src||'')+' '+(r.source||'')+' '+practiceLabel(r)).toLowerCase();
-              if(hay.indexOf(q)<0)return false}
-            return true})}
+            if(qn){var hay=(namesOf(r).join(' ')+' '+(r.src||'')+' '+(r.source||'')+' '+practiceLabel(r)+
+                (info?' 綜合活動 第'+info.book+'冊 單元'+info.unit:''))
+                .toLowerCase().replace(/[\s　・]/g,'');
+              if(hay.indexOf(qn)<0)return false}
+            return true});
+          if(cat==='practice'||sec!=='__all'){
+            var secOrder={pattern1:1,pattern2:2,dialogue1:3,dialogue2:4,story:5};
+            list.sort(function(a,c){var x=practiceInfo(a)||{},y=practiceInfo(c)||{};
+              return ((+x.book||99)-(+y.book||99))||((+x.unit||99)-(+y.unit||99))||
+                ((secOrder[x.section]||9)-(secOrder[y.section]||9))||((+x.index||0)-(+y.index||0))})}
+          return list}
         function updateStats(list){
           var known=0,unknown=0;indexList.forEach(function(r){
             if(typeof r.size==='number'&&r.size>0)known+=r.size;else unknown++});
           var selN=Object.keys(selected).filter(function(id){return selected[id]}).length;
           var shown=Math.min(visibleCount,list.length);
           $('clStats').textContent=indexLoaded?
-            ('圖庫共 '+indexList.length+' 張・符合 '+list.length+' 張・已顯示 '+shown+' 張'+
+            ('圖庫共 '+indexList.length+' 張（綜合活動 '+indexList.filter(isPracticeRec).length+' 張）・符合 '+list.length+' 張・已顯示 '+shown+' 張'+
              (selN?'・已勾選 '+selN+' 張':'')+
              (known>0?'・已知大小約 '+fmtSize(known)+(unknown?'（舊圖未記錄大小）':''):'')+'。'):
             '尚未載入圖庫清單。';
@@ -4698,7 +4727,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
           if(observer)observer.disconnect();
           if(indexLoaded&&!list.length)grid.innerHTML='<p class="cl-note">沒有符合條件的圖片。'+
             '可能是這個冊別／單元尚無圖片，或圖片名稱與教材詞彙名稱未對應（舊圖沒有分類時，靠名稱對照教材詞彙表推定）。'+
-            '可以清除搜尋、改選「全部」，或在圖上按「改名／分類」補上正確詞彙名稱與分類。</p>';
+            '可以清除搜尋、改選「全部」，或按上方「只看綜合活動」；搜尋打「對話」或「綜合活動」也找得到情境圖。</p>';
           list.slice(0,visibleCount).forEach(function(rec){
             var card=document.createElement('div');card.className='cl-card';card.dataset.id=rec.id;
             var names=namesOf(rec);
@@ -4988,6 +5017,10 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 var nrec={id:id,names:names,book:book,unit:unit,source:source,library:true,legacy:false,
                   updatedAt:Date.now(),size:out.size,hash:out.hash,
                   src:(names[0]||'未命名')+'.'+extOf(out.dataUrl)};
+                var pinfo2=practiceInfo(imgEd.rec);
+                if(pinfo2){nrec.category='practice';nrec.section=pinfo2.section;nrec.index=pinfo2.index;
+                  if(nrec.book==='')nrec.book=parseNumOrStr(pinfo2.book);
+                  if(nrec.unit==='')nrec.unit=parseNumOrStr(pinfo2.unit)}
                 ieSetStatus('正在寫入新圖片…');
                 await fbPut('/images/'+encodeURIComponent(id)+'.json',{data:out.dataUrl});
                 ieSetStatus('圖片已寫入，正在更新圖庫索引…');
@@ -5043,13 +5076,16 @@ body>header,body>main,.crop-topbar{max-width:100%}
             .catch(function(err){showMsg('刪除失敗',err.message)});
         }
 
-        function resetAndRender(){visibleCount=24;if(libraryOpen)renderLibrary()}
+        function resetAndRender(){visibleCount=($('clCategoryFilter').value==='practice')?60:24;if(libraryOpen)renderLibrary()}
         ['clSearch','clBookFilter','clUnitFilter','clCategoryFilter','clSectionFilter'].forEach(function(id){
           $(id).addEventListener('input',resetAndRender);$(id).addEventListener('change',resetAndRender)});
         $('clMoreBtn').addEventListener('click',function(){visibleCount+=24;renderLibrary()});
         function openLibrary(){
           libraryOpen=true;
-          if(indexLoaded){renderLibrary();return} /* 再開啟不重讀，保留篩選/勾選/已顯示數 */
+          if(indexLoaded){renderLibrary();
+            /* 背景重新整理清單，剛上傳/別台上傳的綜合活動圖才會出現；失敗保留舊清單 */
+            loadIndex().catch(function(){$('clStats').textContent+='（重新整理失敗，顯示上次清單）'});
+            return}
           visibleCount=24;renderLibrary();
           $('clStats').textContent='正在載入圖庫清單…';
           loadIndex().catch(function(err){$('clStats').textContent='圖庫清單載入失敗：'+err.message+'。請確認網路後再按重新整理。'})}
@@ -5057,6 +5093,10 @@ body>header,body>main,.crop-topbar{max-width:100%}
           libraryOpen=false;renderLibrary()} /* 只收合，保留已載入清單與狀態 */
         function toggleLibrary(){if(libraryOpen)closeLibrary();else openLibrary()}
         $('clToggleBtn').addEventListener('click',toggleLibrary);
+        $('clPracticeBtn').addEventListener('click',function(){
+          $('clSearch').value='';$('clCategoryFilter').value='practice';$('clSectionFilter').value='__all';
+          $('clBookFilter').value='__all';$('clUnitFilter').value='__all';visibleCount=60;
+          if(!libraryOpen)openLibrary();else renderLibrary()});
         $('clRefreshBtn').addEventListener('click',function(){
           libraryOpen=true;$('clStats').textContent='正在載入圖庫清單…';
           loadIndex().catch(function(err){$('clStats').textContent='圖庫清單載入失敗：'+err.message+'。請確認網路後再按重新整理。'})});
@@ -5072,7 +5112,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
           matchesCategory:matchesCategory,categoryLabel:categoryLabel,
           getCropped:function(){return croppedItems},setBaseName:function(v){uploadedBaseName=v},
           openImageEditor:openImageEditor,saveImageEdit:saveImageEdit,
-          applyPractice:applyPractice,isPracticeRec:isPracticeRec,practiceLabel:practiceLabel,
+          applyPractice:applyPractice,isPracticeRec:isPracticeRec,practiceLabel:practiceLabel,practiceInfo:practiceInfo,
           setIndex:function(list){indexList=list;indexLoaded=true;libraryOpen=true;visibleCount=24;buildFilterOptions();renderLibrary()},
           openLibrary:openLibrary,closeLibrary:closeLibrary,toggleLibrary:toggleLibrary,
           importZipFile:importZipFile,parseZipEntryMeta:parseZipEntryMeta,isLibraryOpen:function(){return libraryOpen},
