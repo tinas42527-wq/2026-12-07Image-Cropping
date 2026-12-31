@@ -798,7 +798,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
         <section id="practice-bar" aria-label="綜合活動圖片設定">
             <h2>🖼️ 綜合活動圖片模式</h2>
             <div class="pr-controls">
-                <p class="cl-note pr-note">顯示「綜合活動」或「看圖回答問題」到「聾人文化」之間的所有插圖（不限張數；找不到這兩個標題時從「對話練習」起算），依所在段落自動命名；每段可再上傳多張，套用會附加顯示。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
+                <p class="cl-note pr-note">顯示「綜合活動」或「看圖回答問題」到「聾人文化」之間的所有插圖（不限張數；找不到這兩個標題時從「對話練習」起算），手語詞彙／課文／句型區的圖片會自動排除，依所在段落自動命名；每段可再上傳多張，套用會附加顯示。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
                 <div class="pr-target" aria-label="上傳目標">
                     <span class="pr-target-label">上傳到：</span>
                     <label class="pr-field">冊別<select id="prBook" aria-label="上傳到第幾冊">
@@ -2207,8 +2207,37 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 fontSize:Math.max(...l.items.map(i=>i.fontSize||0))
             }));
         }
+        /* 段落標題辨識（2026-12-31 修正詞彙圖誤入）：標題字須在行首附近（編號後 4 字內），
+           一行同時出現兩個以上段落名（如單元導覽列「詞彙／句型／綜合活動」）不算標題，
+           避免導覽列把區間起點提前到詞彙頁之前。 */
+        const PRACTICE_SECTION_KWS=['看圖回答問題','看圖回答','對話練習','看圖說故事','綜合活動','聾人文化','手語詞彙','詞彙','生詞','課文','句型','文法','學習目標','單元目標'];
+        function practiceHeadingKind(line){
+            const t=line.text;
+            if(!t||t.length>60)return null;
+            const head=t.replace(/^[0-9０-９一二三四五六七八九十]+[、.．)）]?/,'');
+            const present=PRACTICE_SECTION_KWS.filter(kw=>head.indexOf(kw)>=0);
+            /* 「手語詞彙」含「詞彙」不重複計；一行兩個以上段落名＝導覽/目錄列，不是標題 */
+            const distinct=present.filter(kw=>!(kw==='詞彙'&&present.indexOf('手語詞彙')>=0)
+                &&!(kw==='看圖回答'&&present.indexOf('看圖回答問題')>=0));
+            if(distinct.length>=2)return null;
+            const big=(line.fontSize||0)>=36;
+            const nearHead=(kw)=>{const i=head.indexOf(kw);return i>=0&&i<=4&&(head.length<=14||(big&&head.length<=24))};
+            if(nearHead('看圖回答問題')||nearHead('看圖回答'))return 'qa';
+            if(nearHead('對話練習二'))return 'dialogue2';
+            if(nearHead('對話練習一')||nearHead('對話練習'))return 'dialogue1';
+            if(nearHead('看圖說故事'))return 'story';
+            if(nearHead('綜合活動'))return 'activity';
+            if(nearHead('聾人文化'))return 'culture';
+            /* 詞彙/課文/句型等非綜合活動段落：區間內出現就把該段圖片排除，
+               直到下一個綜合活動/看圖回答問題/對話/看圖說故事標題才恢復 */
+            const nearExclude=(kw)=>{const i=head.indexOf(kw);return i>=0&&i<=4&&(head.length<=8||(big&&head.length<=12))};
+            if(nearExclude('手語詞彙')||nearExclude('詞彙')||nearExclude('生詞')||nearExclude('課文')
+                ||nearExclude('句型')||nearExclude('文法')||nearExclude('學習目標')||nearExclude('單元目標'))
+                return 'exclude';
+            return null;
+        }
         function findPracticeRanges(textByPage,numPages){
-            const starts=[],ends=[];
+            const starts=[],ends=[],events=[];
             let totalText=0;
             const frontPages=practiceFrontMatterPages(textByPage,numPages);
             for(let pageNum=1;pageNum<=numPages;pageNum++){
@@ -2216,61 +2245,59 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 totalText+=items.length;
                 if(frontPages.has(pageNum))continue; /* 目錄/編者的話裡的標題字樣不算 */
                 for(const line of practiceHeadingLines(items)){
-                    const t=line.text;
-                    if(!t||t.length>60)continue;
-                    /* 標題可含編號/前綴/後綴（如「三對話練習一」「綜合活動對話練習」），
-                       注音已在 practiceHeadingLines 去除；標題字須在行首附近，
-                       或字體明顯較大，避免內文句子誤判 */
-                    const head=t.replace(/^[0-9０-９一二三四五六七八九十]+[、.．)）]?/,'');
-                    const big=(line.fontSize||0)>=36;
-                    const nearHead=(kw)=>{const i=head.indexOf(kw);return i>=0&&i<=12&&(head.length<=14||(big&&head.length<=24))};
-                    if(nearHead('看圖回答問題')||nearHead('看圖回答'))
-                        starts.push({page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y1,kind:'qa'});
-                    else if(nearHead('對話練習二'))
-                        starts.push({page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y1,kind:'dialogue2'});
-                    else if(nearHead('對話練習一')||nearHead('對話練習'))
-                        starts.push({page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y1,kind:'dialogue1'});
-                    else if(nearHead('看圖說故事'))
-                        starts.push({page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y1,kind:'story'});
-                    else if(nearHead('綜合活動'))
-                        starts.push({page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y1,kind:'activity'});
-                    if(nearHead('聾人文化'))
-                        ends.push({page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y0});
+                    const kind=practiceHeadingKind(line);
+                    if(!kind)continue;
+                    if(kind==='culture')
+                        events.push({type:'culture',page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y0,kind});
+                    else if(kind==='exclude')
+                        events.push({type:'exclude',page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y0,kind});
+                    else
+                        events.push({type:'practice',page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y1,kind});
                 }
             }
-            starts.sort((a,b)=>a.pos-b.pos);ends.sort((a,b)=>a.pos-b.pos);
+            events.sort((a,b)=>a.pos-b.pos);
             const ranges=[];
-            for(const st of starts){
-                if(ranges.length&&st.pos<ranges[ranges.length-1].endPos){
-                    /* 區間內的次段標題（看圖回答問題後的對話練習、對話練習二等）
-                       只記錄位置，供分段挑圖，不另開區間 */
-                    const r=ranges[ranges.length-1];
-                    r.markers.push({pos:st.pos,kind:st.kind});
-                    if(st.kind==='qa'&&r.qaPos==null)r.qaPos=st.pos;
-                    if((st.kind==='dialogue1'||st.kind==='dialogue2')&&r.dialoguePos==null)r.dialoguePos=st.pos;
-                    continue;
+            let current=null,exclStart=null;
+            const closeRange=(endPage,endY,endPos,missingEnd)=>{
+                if(exclStart!=null){current.exclusions.push({startPos:exclStart,endPos});exclStart=null;}
+                current.endPage=endPage;current.endY=endY;current.endPos=endPos;
+                if(missingEnd)current.missingEnd=true;
+                ranges.push(current);current=null;
+            };
+            for(const ev of events){
+                if(ev.type==='practice'){
+                    starts.push(ev);
+                    if(!current){
+                        current={startPage:ev.page,startY:ev.y1,startPos:ev.pos,startKind:ev.kind,
+                            markers:[],exclusions:[],qaPos:null,dialoguePos:null};
+                    }
+                    if(exclStart!=null){current.exclusions.push({startPos:exclStart,endPos:ev.pos});exclStart=null;}
+                    current.markers.push({pos:ev.pos,kind:ev.kind});
+                    if(ev.kind==='qa'&&current.qaPos==null)current.qaPos=ev.pos;
+                    if((ev.kind==='dialogue1'||ev.kind==='dialogue2')&&current.dialoguePos==null)
+                        current.dialoguePos=ev.pos;
+                }else if(ev.type==='exclude'){
+                    /* 詞彙/課文/句型段開始：之後的圖片先排除，下一個綜合活動段標題恢復 */
+                    if(current&&exclStart==null)exclStart=ev.pos;
+                }else if(ev.type==='culture'){
+                    ends.push(ev);
+                    if(current)closeRange(ev.page,ev.y0,ev.pos,false);
                 }
-                const en=ends.find(e=>e.pos>st.pos);
-                const r={startPage:st.page,startY:st.y1,startPos:st.pos,startKind:st.kind,
-                    markers:[{pos:st.pos,kind:st.kind}],
-                    qaPos:st.kind==='qa'?st.pos:null,
-                    dialoguePos:(st.kind==='dialogue1'||st.kind==='dialogue2')?st.pos:null};
-                if(en)ranges.push(Object.assign(r,{endPage:en.page,endY:en.y0,endPos:en.pos}));
-                else ranges.push(Object.assign(r,{endPage:numPages,endY:1,
-                    endPos:numPages+1,missingEnd:true}));
             }
+            if(current)closeRange(numPages,1,numPages+1,true);
             if(!ranges.length&&ends.length){
                 /* 找不到「綜合活動／看圖回答問題／對話練習」標題（標題可能是圖片字）：
                    不可從第1頁選，否則編者的話等前置頁大圖會被選進來。
                    看圖回答問題/對話一/二/看圖說故事在聾人文化前幾頁，
-                   備援只取聾人文化前 6 頁（多單元逐段）。 */
+                   備援只取聾人文化前 6 頁（多單元逐段）；詞彙頁另由
+                   practiceVocabPages 整頁排除，不會把詞彙圖抓進來。 */
                 let prevEndPos=1;
                 for(const en of ends){
                     const startPos=Math.max(prevEndPos,en.page-5);
                     if(startPos<en.pos)
                         ranges.push({startPage:Math.floor(startPos),startY:startPos-Math.floor(startPos),
                             endPage:en.page,endY:en.y0,startPos:startPos,endPos:en.pos,missingStart:true,
-                            startKind:'fallback',markers:[],qaPos:null,dialoguePos:null});
+                            startKind:'fallback',markers:[],exclusions:[],qaPos:null,dialoguePos:null});
                     prevEndPos=en.pos;
                 }
             }
@@ -2282,7 +2309,31 @@ body>header,body>main,.crop-topbar{max-width:100%}
         function practiceBlockInRanges(pageNum,box,rangeInfo){
             if(!rangeInfo||!rangeInfo.ranges.length)return true; /* fallback：不誤刪全部 */
             const centerPos=pageNum+(box[1]+box[3]/2);
-            return rangeInfo.ranges.some(r=>centerPos>r.startPos&&centerPos<r.endPos);
+            return rangeInfo.ranges.some(r=>centerPos>r.startPos&&centerPos<r.endPos
+                &&!(r.exclusions||[]).some(x=>centerPos>x.startPos&&centerPos<x.endPos));
+        }
+        /* 詞彙頁整頁排除（2026-12-31）：頁首有「手語詞彙／詞彙／生詞」橫幅，
+           或整頁都是短詞彙標題（續頁無橫幅）且沒有綜合活動段標題的頁面，
+           是手語詞彙圖，不進綜合活動模式。 */
+        function practiceVocabPages(textByPage,numPages){
+            const pages=new Set();
+            for(let pageNum=1;pageNum<=numPages;pageNum++){
+                const lines=practiceHeadingLines(textByPage[pageNum]||[]);
+                let hasPractice=false,hasCulture=false,vocabBanner=false,shortLines=0,longLines=0;
+                for(const line of lines){
+                    const kind=practiceHeadingKind(line);
+                    if(kind&&kind!=='exclude'&&kind!=='culture')hasPractice=true;
+                    if(kind==='culture')hasCulture=true;
+                    if(line.cy<0.20&&kind==='exclude'
+                        &&/(手語詞彙|詞彙|生詞)/.test(line.text)&&line.text.length<=14)
+                        vocabBanner=true;
+                    if(line.text.length>=1&&line.text.length<=6)shortLines++;
+                    if(line.text.length>=12)longLines++;
+                }
+                if(hasPractice||hasCulture)continue;
+                if(vocabBanner||(shortLines>=6&&longLines===0))pages.add(pageNum);
+            }
+            return pages;
         }
 
 
@@ -2406,7 +2457,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             return {picked,excluded:Math.max(0,total-picked.length),found:total};
         }
 
-        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,frontMatterPages:practiceFrontMatterPages,textStats:practiceTextStats,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul,applyTarget:applyPracticeTargetToItems,resolvedTarget:practiceResolvedTarget,syncTargetFromDetection:syncPracticeTargetFromDetection,targetManual:practiceTargetManual};
+        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,frontMatterPages:practiceFrontMatterPages,vocabPages:practiceVocabPages,headingKind:practiceHeadingKind,textStats:practiceTextStats,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul,applyTarget:applyPracticeTargetToItems,resolvedTarget:practiceResolvedTarget,syncTargetFromDetection:syncPracticeTargetFromDetection,targetManual:practiceTargetManual};
 
         // 綁定上傳事件
         fileInputTop.addEventListener('change', handleFileSelect);
@@ -2499,8 +2550,10 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     }
                     /* 排除編者的話等前置頁，以及整頁文字圖（框內文字很多的內嵌圖） */
                     const frontPages = practiceFrontMatterPages(pageTextItems, pdfDoc.numPages);
+                    const vocabPages = practiceVocabPages(pageTextItems, pdfDoc.numPages);
                     const sceneCandidates = allCandidates.filter(c => {
                         if (frontPages.has(c.pageNum)) return false;
+                        if (vocabPages.has(c.pageNum)) return false; /* 手語詞彙頁整頁排除 */
                         const st = practiceTextStats(c.pageNum, c.box);
                         if (st.chars >= 80 || st.lines >= 8) { practiceTextExcludedCount++; return false; }
                         return true;
@@ -2527,10 +2580,8 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     if(!practiceTarget.unit)window.__practiceDetected.units=practiceDetect.units;
                     ranges.forEach((range, rangeIdx) => {
                         const group = range
-                            ? inRange.filter(c => {
-                                const pos = c.pageNum + (c.box[1] + c.box[3] / 2);
-                                return pos > range.startPos && pos < range.endPos;
-                              })
+                            ? inRange.filter(c =>
+                                practiceBlockInRanges(c.pageNum, c.box, {ranges:[range]}))
                             : inRange;
                         /* 區間內所有合格圖片都列（不限張數）：碎片合併後依位置排序，
                            依圖片前最近的段落標題（綜合活動／看圖回答問題／對話練習一／二／
@@ -2626,7 +2677,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     if (practiceMode) {
                         const practiceOrderText = '綜合活動／看圖回答問題到聾人文化之間所有圖片（不限張數）';
                         const rangeNote = (practiceRangeInfo.found
-                            ? `已找到「綜合活動／看圖回答問題」與「聾人文化」標題，區間內所有插圖都保留（不限張數），排除 ${practiceExcludedCount} 張區間外或碎片圖片${practiceTextExcludedCount?`、${practiceTextExcludedCount} 個文字區塊`:''}。`
+                            ? `已找到「綜合活動／看圖回答問題」與「聾人文化」標題，區間內所有插圖都保留（不限張數），詞彙／課文／句型區圖片已排除，共排除 ${practiceExcludedCount} 張區間外、詞彙區或碎片圖片${practiceTextExcludedCount?`、${practiceTextExcludedCount} 個文字區塊`:''}。`
                             : (practiceRangeInfo.totalText===0
                                 ? `⚠ 未找到「綜合活動／看圖回答問題／聾人文化」標題（此 PDF 無文字層），尚未依區間篩選；以下顯示所有插圖（不限張數），請檢查是否為本單元圖片，必要時手動刪除或用「新增詞彙框」框選。`
                                 : `⚠ 未找到${practiceRangeInfo.missingStart?'「綜合活動／看圖回答問題／對話練習」':''}${practiceRangeInfo.missingStart&&practiceRangeInfo.missingEnd?'與':''}${practiceRangeInfo.missingEnd?'「聾人文化」':''}標題，區間篩選不完整；已排除編者的話等前置頁與區間外共 ${practiceExcludedCount} 張，只取聾人文化前 6 頁內所有圖片（不限張數），請檢查並手動刪除多餘圖片。`))
