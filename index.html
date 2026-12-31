@@ -771,7 +771,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             </div>
             
             <div class="flex items-center space-x-2 sm:space-x-3 shrink-0">
-                <select id="crop-mode-select" title="教育部教材模式：照原版面座標裁切；通用模式：掃描全部頁面，適用其他教材；綜合活動圖片模式：裁第7–10冊綜合活動／看圖回答問題到聾人文化之間所有情境圖" class="bg-white border border-slate-300 rounded-lg text-xs sm:text-sm px-2 py-2 font-medium text-slate-700">
+                <select id="crop-mode-select" title="教育部教材模式：照原版面座標裁切；通用模式：掃描全部頁面，適用其他教材；綜合活動圖片模式：只裁第7–10冊看圖回答問題／對話練習／看圖說故事標題之後到聾人文化之前的情境圖，標題前不抓" class="bg-white border border-slate-300 rounded-lg text-xs sm:text-sm px-2 py-2 font-medium text-slate-700">
                     <option value="moe" selected>教育部教材模式</option>
                     <option value="generic">通用模式（其他教材）</option>
                     <option value="practice">綜合活動圖片模式</option>
@@ -798,7 +798,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
         <section id="practice-bar" aria-label="綜合活動圖片設定">
             <h2>🖼️ 綜合活動圖片模式</h2>
             <div class="pr-controls">
-                <p class="cl-note pr-note">顯示「綜合活動」或「看圖回答問題」到「聾人文化」之間的所有插圖（不限張數；找不到這兩個標題時從「對話練習」起算），手語詞彙／課文／句型區的圖片會自動排除（白底連續動作的詞彙卡也不會進來），依所在段落自動命名；每段可再上傳多張，套用會附加顯示。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
+                <p class="cl-note pr-note">只顯示「看圖回答問題／對話練習／看圖說故事」標題之後、「聾人文化」之前的所有插圖（不限張數）；標題之前的圖片（包含手語詞彙圖）一律不抓，找不到標題時不備援抓圖，請用「新增詞彙框」手動框選。依所在段落自動命名；每段可再上傳多張，套用會附加顯示。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
                 <div class="pr-target" aria-label="上傳目標">
                     <span class="pr-target-label">上傳到：</span>
                     <label class="pr-field">冊別<select id="prBook" aria-label="上傳到第幾冊">
@@ -2178,11 +2178,13 @@ body>header,body>main,.crop-topbar{max-width:100%}
             return [x,y,w,h];
         }
 
-        /* 綜合活動區間篩選：保留「綜合活動」或「看圖回答問題」之後、「聾人文化」之前的所有圖片
-           （含對話練習一／二、看圖說故事，不限張數）；找不到這兩個標題時
-           退回從「對話練習」起算。依 PDF 文字層標題位置（頁碼＋頁內 y）判斷，
-           支援跨頁與多單元重複區間；區間內的次段標題只記錄位置供分段挑圖，
-           不另開區間。前置頁（編者的話／目錄等）的標題字樣不觸發區間。 */
+        /* 綜合活動區間篩選（2026-12-31 改嚴格標題門檻）：只保留
+           「看圖回答問題／對話練習／看圖說故事」標題之後、「聾人文化」之前的圖片
+           （不限張數）。「綜合活動」標題本身不開區間，標題之前的圖片一律不抓
+           （手語詞彙頁就在標題前，不會再混入）；找不到起訖標題時不備援抓圖，
+           由訊息提示老師手動框選。依 PDF 文字層標題位置（頁碼＋頁內 y）判斷，
+           支援跨頁與多單元重複區間；區間內的次段標題只記錄位置供分段命名。
+           前置頁（編者的話／目錄等）的標題字樣不觸發區間。 */
         function practiceHeadingLines(items){
             const sorted=[...(items||[])].sort((a,b)=>{
                 if(Math.abs(a.cy-b.cy)>0.014)return a.cy-b.cy;
@@ -2251,17 +2253,19 @@ body>header,body>main,.crop-topbar{max-width:100%}
                         events.push({type:'culture',page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y0,kind});
                     else if(kind==='exclude')
                         events.push({type:'exclude',page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y0,kind});
-                    else
+                    else if(kind!=='activity') /* 「綜合活動」只是傘形標題，不開區間，避免標題前的詞彙頁被包進來 */
                         events.push({type:'practice',page:pageNum,y0:line.y0,y1:line.y1,pos:pageNum+line.y1,kind});
                 }
             }
             events.sort((a,b)=>a.pos-b.pos);
             const ranges=[];
-            let current=null,exclStart=null;
+            let current=null,exclStart=null,unclosedRange=false;
             const closeRange=(endPage,endY,endPos,missingEnd)=>{
+                if(missingEnd){ /* 找不到「聾人文化」結尾：不備援抓圖，整段不抓、提示手動 */
+                    unclosedRange=true;current=null;exclStart=null;return;
+                }
                 if(exclStart!=null){current.exclusions.push({startPos:exclStart,endPos});exclStart=null;}
                 current.endPage=endPage;current.endY=endY;current.endPos=endPos;
-                if(missingEnd)current.missingEnd=true;
                 ranges.push(current);current=null;
             };
             for(const ev of events){
@@ -2285,36 +2289,15 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 }
             }
             if(current)closeRange(numPages,1,numPages+1,true);
-            /* 單元導覽/介紹頁把「綜合活動…聾人文化」列在同一頁會開出假區間，
-               之後詞彙頁就被包進來：同頁開合、且沒有看圖/對話/故事標記的區間丟棄 */
-            for(let i=ranges.length-1;i>=0;i--){
-                const r=ranges[i];
-                const real=r.markers.some(m=>m.kind!=='activity');
-                if(!real&&r.endPage-r.startPage<1&&!r.missingEnd)ranges.splice(i,1);
-            }
-            if(!ranges.length&&ends.length){
-                /* 找不到「綜合活動／看圖回答問題／對話練習」標題（標題可能是圖片字）：
-                   不可從第1頁選，否則編者的話等前置頁大圖會被選進來。
-                   看圖回答問題/對話一/二/看圖說故事在聾人文化前幾頁，
-                   備援只取聾人文化前 6 頁（多單元逐段）；詞彙頁另由
-                   practiceVocabPages 整頁排除，不會把詞彙圖抓進來。 */
-                let prevEndPos=1;
-                for(const en of ends){
-                    const startPos=Math.max(prevEndPos,en.page-5);
-                    if(startPos<en.pos)
-                        ranges.push({startPage:Math.floor(startPos),startY:startPos-Math.floor(startPos),
-                            endPage:en.page,endY:en.y0,startPos:startPos,endPos:en.pos,missingStart:true,
-                            startKind:'fallback',markers:[],exclusions:[],qaPos:null,dialoguePos:null});
-                    prevEndPos=en.pos;
-                }
-            }
+            /* 找不到起訖標題不備援抓圖：ranges 為空時一張都不自動抓，
+               避免把標題前的手語詞彙圖抓進來；訊息會提示手動框選。 */
             return {ranges,starts,ends,totalText,
-                found:ranges.length>0&&!ranges.some(r=>r.missingStart||r.missingEnd),
-                missingStart:!starts.length,missingEnd:!ends.length,
-                hasQa:starts.some(st=>st.kind==='qa'),hasActivity:starts.some(st=>st.kind==='activity')};
+                found:ranges.length>0&&!unclosedRange,
+                missingStart:!starts.length,missingEnd:!ends.length||unclosedRange,
+                hasQa:starts.some(st=>st.kind==='qa'),hasActivity:false};
         }
         function practiceBlockInRanges(pageNum,box,rangeInfo){
-            if(!rangeInfo||!rangeInfo.ranges.length)return true; /* fallback：不誤刪全部 */
+            if(!rangeInfo||!rangeInfo.ranges.length)return false; /* 無完整區間：一律不自動抓，提示手動 */
             const centerPos=pageNum+(box[1]+box[3]/2);
             return rangeInfo.ranges.some(r=>centerPos>r.startPos&&centerPos<r.endPos
                 &&!(r.exclusions||[]).some(x=>centerPos>x.startPos&&centerPos<x.endPos));
@@ -2597,7 +2580,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     updateProgress(currentStep, totalSteps);
                 }
 
-                /* 綜合活動：先依文字層找「綜合活動／看圖回答問題→聾人文化」區間（找不到退回對話練習起算），區間外圖片不顯示 */
+                /* 綜合活動：只依文字層找「看圖回答問題／對話練習／看圖說故事→聾人文化」區間，標題前與區間外圖片不顯示；找不到標題不備援抓圖 */
                 const practiceRangeInfo = practiceMode
                     ? findPracticeRanges(pageTextItems, pdfDoc.numPages) : null;
                 let practiceExcludedCount = 0;
@@ -2620,27 +2603,19 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     }
                     /* 排除編者的話等前置頁，以及整頁文字圖（框內文字很多的內嵌圖） */
                     const frontPages = practiceFrontMatterPages(pageTextItems, pdfDoc.numPages);
-                    const vocabPages = practiceVocabPages(pageTextItems, pdfDoc.numPages);
-                    const gridCounts = practiceGridSiblings(allCandidates);
-                    const sceneCandidates = allCandidates.filter((c,ci) => {
+                    /* 只靠標題區間把關（標題前一律不抓），不再用白底/格狀特徵猜詞彙卡，
+                       避免區間內的白底情境圖被誤刪；僅排除前置頁與整頁文字圖。 */
+                    const sceneCandidates = allCandidates.filter((c) => {
                         if (frontPages.has(c.pageNum)) return false;
-                        if (vocabPages.has(c.pageNum)) return false; /* 手語詞彙頁整頁排除 */
                         const st = practiceTextStats(c.pageNum, c.box);
                         if (st.chars >= 80 || st.lines >= 8) { practiceTextExcludedCount++; return false; }
-                        /* 詞彙卡特徵（白底連續動作格/格狀排列/短標題在圖上方）排除，
-                           只留有場景背景的情境圖 */
-                        if (practiceIsVocabCard({box:c.box,
-                            whiteRatio:practiceWhiteRatio(c.pageNum,c.box),
-                            gridSiblings:gridCounts[ci],
-                            titleAbove:practiceTitleAbove(c.pageNum,c.box)})) return false;
                         return true;
                     });
                     practiceExcludedCount += allCandidates.length - sceneCandidates.length;
                     const inRange = sceneCandidates.filter(c =>
                         practiceBlockInRanges(c.pageNum, c.box, practiceRangeInfo));
                     practiceExcludedCount += sceneCandidates.length - inRange.length;
-                    const ranges = (practiceRangeInfo.ranges.length)
-                        ? practiceRangeInfo.ranges : [null];
+                    const ranges = practiceRangeInfo.ranges; /* 無完整區間＝不自動抓，提示手動 */
                     /* 冊別/單元偵測只當預設；老師已手動指定「上傳到」時以指定為準，不被偵測覆蓋 */
                     const practiceDetect = detectPracticeBookUnit(
                         pageTextItems, pdfDoc.numPages, file.name, practiceRangeInfo.ranges);
@@ -2656,14 +2631,11 @@ body>header,body>main,.crop-topbar{max-width:100%}
                         })});
                     if(!practiceTarget.unit)window.__practiceDetected.units=practiceDetect.units;
                     ranges.forEach((range, rangeIdx) => {
-                        const group = range
-                            ? inRange.filter(c =>
-                                practiceBlockInRanges(c.pageNum, c.box, {ranges:[range]}))
-                            : inRange;
+                        const group = inRange.filter(c =>
+                            practiceBlockInRanges(c.pageNum, c.box, {ranges:[range]}));
                         /* 區間內所有合格圖片都列（不限張數）：碎片合併後依位置排序，
-                           依圖片前最近的段落標題（綜合活動／看圖回答問題／對話練習一／二／
-                           看圖說故事）命名，題號在同段內依序遞增。
-                           無標題備援區間：前 3 張依序對話一／二／看圖說故事，之後看圖說故事遞增。 */
+                           依圖片前最近的段落標題（看圖回答問題／對話練習一／二／
+                           看圖說故事）命名，題號在同段內依序遞增。 */
                         const posOf = c => c.pageNum + (c.box[1] + c.box[3] / 2);
                         const {picked, excluded} = practicePickTop3(group, null);
                         practiceExcludedCount += excluded;
@@ -2671,9 +2643,8 @@ body>header,body>main,.crop-topbar{max-width:100%}
                             .slice().sort((a,b) => a.pos - b.pos);
                         const counters = {};
                         picked.forEach((c, pickIdx) => {
-                            let section = null;
+                            let section = range.startKind;
                             for (const m of markers) if (posOf(c) > m.pos) section = m.kind;
-                            if (!section) section = PRACTICE_AUTO_SECTIONS[pickIdx] || 'story';
                             counters[section] = (counters[section] || 0) + 1;
                             (practiceBlocksByPage[c.pageNum] =
                                 practiceBlocksByPage[c.pageNum] || [])
@@ -2752,14 +2723,12 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     renderGallery();
 
                     if (practiceMode) {
-                        const practiceOrderText = '綜合活動／看圖回答問題到聾人文化之間所有圖片（不限張數）';
+                        const practiceOrderText = '看圖回答問題／對話練習／看圖說故事標題之後到聾人文化之前所有圖片（不限張數，標題前不抓）';
                         const rangeNote = (practiceRangeInfo.found
-                            ? `已找到「綜合活動／看圖回答問題」與「聾人文化」標題，區間內所有插圖都保留（不限張數），詞彙／課文／句型區圖片已排除，共排除 ${practiceExcludedCount} 張區間外、詞彙區或碎片圖片${practiceTextExcludedCount?`、${practiceTextExcludedCount} 個文字區塊`:''}。`
-                            : (practiceRangeInfo.totalText===0
-                                ? `⚠ 未找到「綜合活動／看圖回答問題／聾人文化」標題（此 PDF 無文字層），尚未依區間篩選；以下顯示所有插圖（不限張數），請檢查是否為本單元圖片，必要時手動刪除或用「新增詞彙框」框選。`
-                                : `⚠ 未找到${practiceRangeInfo.missingStart?'「綜合活動／看圖回答問題／對話練習」':''}${practiceRangeInfo.missingStart&&practiceRangeInfo.missingEnd?'與':''}${practiceRangeInfo.missingEnd?'「聾人文化」':''}標題，區間篩選不完整；已排除編者的話等前置頁與區間外共 ${practiceExcludedCount} 張，只取聾人文化前 6 頁內所有圖片（不限張數），請檢查並手動刪除多餘圖片。`))
+                            ? `已找到「看圖回答問題／對話練習／看圖說故事」與「聾人文化」標題，只保留標題之後、聾人文化之前的插圖（不限張數），標題前圖片一律不抓，共排除 ${practiceExcludedCount} 張標題前、區間外或碎片圖片${practiceTextExcludedCount?`、${practiceTextExcludedCount} 個文字區塊`:''}。`
+                            : `⚠ 未找到完整的「看圖回答問題／對話練習／看圖說故事→聾人文化」區間${practiceRangeInfo.totalText===0?'（此 PDF 無文字層）':''}${practiceRangeInfo.missingStart?'，缺開始標題':''}${practiceRangeInfo.missingEnd?'，缺「聾人文化」結尾標題':''}：不備援抓圖，標題前與未完整區間的圖片一律不自動抓，避免手語詞彙圖混入；需要的圖片請用「新增詞彙框」手動框選。`)
                             + (croppedItems.length === 0
-                                ? ' 區間內未偵測到圖片，請用「新增詞彙框」手動框選補齊。'
+                                ? ' 未自動抓到圖片，請用「新增詞彙框」手動框選補齊。'
                                 : '');
                         const practiceTargetNow = practiceResolvedTarget();
                         const detectNote = (practiceTargetNow.book&&practiceTargetNow.unit)
