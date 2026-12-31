@@ -798,7 +798,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
         <section id="practice-bar" aria-label="綜合活動圖片設定">
             <h2>🖼️ 綜合活動圖片模式</h2>
             <div class="pr-controls">
-                <p class="cl-note pr-note">顯示「綜合活動」或「看圖回答問題」到「聾人文化」之間的所有插圖（不限張數；找不到這兩個標題時從「對話練習」起算），手語詞彙／課文／句型區的圖片會自動排除，依所在段落自動命名；每段可再上傳多張，套用會附加顯示。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
+                <p class="cl-note pr-note">顯示「綜合活動」或「看圖回答問題」到「聾人文化」之間的所有插圖（不限張數；找不到這兩個標題時從「對話練習」起算），手語詞彙／課文／句型區的圖片會自動排除（白底連續動作的詞彙卡也不會進來），依所在段落自動命名；每段可再上傳多張，套用會附加顯示。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
                 <div class="pr-target" aria-label="上傳目標">
                     <span class="pr-target-label">上傳到：</span>
                     <label class="pr-field">冊別<select id="prBook" aria-label="上傳到第幾冊">
@@ -2285,6 +2285,13 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 }
             }
             if(current)closeRange(numPages,1,numPages+1,true);
+            /* 單元導覽/介紹頁把「綜合活動…聾人文化」列在同一頁會開出假區間，
+               之後詞彙頁就被包進來：同頁開合、且沒有看圖/對話/故事標記的區間丟棄 */
+            for(let i=ranges.length-1;i>=0;i--){
+                const r=ranges[i];
+                const real=r.markers.some(m=>m.kind!=='activity');
+                if(!real&&r.endPage-r.startPage<1&&!r.missingEnd)ranges.splice(i,1);
+            }
             if(!ranges.length&&ends.length){
                 /* 找不到「綜合活動／看圖回答問題／對話練習」標題（標題可能是圖片字）：
                    不可從第1頁選，否則編者的話等前置頁大圖會被選進來。
@@ -2319,23 +2326,86 @@ body>header,body>main,.crop-topbar{max-width:100%}
             const pages=new Set();
             for(let pageNum=1;pageNum<=numPages;pageNum++){
                 const lines=practiceHeadingLines(textByPage[pageNum]||[]);
-                let hasPractice=false,hasCulture=false,vocabBanner=false,shortLines=0,longLines=0;
+                let hasPractice=false,hasCulture=false,vocabBanner=false,shortLines=0,longLines=0,titleLines=0,totalChars=0;
                 for(const line of lines){
                     const kind=practiceHeadingKind(line);
                     if(kind&&kind!=='exclude'&&kind!=='culture')hasPractice=true;
                     if(kind==='culture')hasCulture=true;
-                    if(line.cy<0.20&&kind==='exclude'
-                        &&/(手語詞彙|詞彙|生詞)/.test(line.text)&&line.text.length<=14)
+                    /* 橫幅不一定在頁首 20% 內、也不一定被判成 exclude（圖片字/字級差異） */
+                    if(line.cy<0.35&&/(手語詞彙|手語生詞)/.test(line.text)&&line.text.length<=16)
                         vocabBanner=true;
-                    if(line.text.length>=1&&line.text.length<=6)shortLines++;
-                    if(line.text.length>=12)longLines++;
+                    if(line.text.length>=1&&line.text.length<=8)shortLines++;
+                    if(line.text.length>=1&&line.text.length<=8&&!/^[0-9０-９]+$/.test(line.text))titleLines++;
+                    if(line.text.length>=14)longLines++;
+                    totalChars+=line.text.length;
                 }
                 if(hasPractice||hasCulture)continue;
-                if(vocabBanner||(shortLines>=6&&longLines===0))pages.add(pageNum);
+                /* 詞彙頁特徵：滿頁短詞彙標題、幾乎沒有長句敘述（情境頁有題目/情境長句） */
+                if(vocabBanner||(titleLines>=4&&longLines<=1&&totalChars<=140)
+                    ||(shortLines>=6&&longLines<=2))pages.add(pageNum);
             }
             return pages;
         }
 
+
+        /* 詞彙卡特徵排除（2026-12-31 再修，P.15 詞彙圖仍漏入）：
+           手語詞彙圖＝白底、同一人物連續動作格、常同頁格狀排列多張相似大小、
+           圖上方有短詞彙標題；綜合活動情境圖＝有場景背景色、通常單張寬圖。
+           文字層抓不到橫幅時靠圖片特徵擋，不讓詞彙圖進綜合活動。 */
+        function practiceWhiteRatio(pageNum,box){
+            try{
+                const canvas=pageCanvases[pageNum];if(!canvas)return null;
+                const ctx=canvas.getContext('2d');
+                const sx=Math.floor(canvas.width*box[0]),sy=Math.floor(canvas.height*box[1]);
+                const sw=Math.max(1,Math.floor(canvas.width*box[2])),sh=Math.max(1,Math.floor(canvas.height*box[3]));
+                const stepX=Math.max(1,Math.floor(sw/40)),stepY=Math.max(1,Math.floor(sh/40));
+                const data=ctx.getImageData(sx,sy,sw,sh).data;
+                let white=0,total=0;
+                for(let y=0;y<sh;y+=stepY)for(let x=0;x<sw;x+=stepX){
+                    const i=(y*sw+x)*4;total++;
+                    if(data[i]>=238&&data[i+1]>=238&&data[i+2]>=238)white++;
+                }
+                return total?white/total:null;
+            }catch(e){return null;}
+        }
+        function practiceTitleAbove(pageNum,box){
+            /* 圖正上方近距離有短標題（詞彙名）＝詞彙卡；情境圖上方是段落標題或長題目 */
+            for(const line of practiceHeadingLines(pageTextItems[pageNum]||[])){
+                const gap=box[1]-line.y1;
+                if(gap>=-0.01&&gap<=0.055&&line.text.length>=1&&line.text.length<=8
+                    &&!/^[0-9０-９]+$/.test(line.text)
+                    &&line.x0<box[0]+box[2]&&practiceHeadingKind(line)!=='exclude')
+                    return true;
+            }
+            return false;
+        }
+        function practiceIsVocabCard(f){
+            /* f:{box,whiteRatio,gridSiblings,titleAbove} 純函式供 mock 驗證 */
+            const w=f.box[2],h=f.box[3],area=w*h,aspect=h?w/h:0;
+            const wideScene=w>=0.55&&aspect>=1.45; /* 單張寬情境圖不誤殺 */
+            if(wideScene&&!f.titleAbove)return false;
+            const white=f.whiteRatio!=null&&f.whiteRatio>=0.60;
+            const veryWhite=f.whiteRatio!=null&&f.whiteRatio>=0.72;
+            if(f.titleAbove&&(white||f.gridSiblings>=1))return true;
+            if(veryWhite&&area<=0.22)return true; /* 白底連續動作格 */
+            if(white&&f.gridSiblings>=1&&area<=0.22)return true; /* 同頁格狀排列 */
+            return false;
+        }
+        function practiceGridSiblings(candidates){
+            /* 同頁相似大小且同欄/同列對齊的鄰居數（詞彙卡格狀排列） */
+            return candidates.map(c=>{
+                let n=0;
+                for(const o of candidates){
+                    if(o===c||o.pageNum!==c.pageNum)continue;
+                    const similar=Math.abs(o.box[2]-c.box[2])<=0.35*c.box[2]
+                        &&Math.abs(o.box[3]-c.box[3])<=0.35*c.box[3];
+                    const sameCol=Math.abs(o.box[0]-c.box[0])<=0.04;
+                    const sameRow=Math.abs(o.box[1]-c.box[1])<=0.04;
+                    if(similar&&(sameCol||sameRow))n++;
+                }
+                return n;
+            });
+        }
 
         /* 綜合活動插圖偵測（2026-12-27 修正）：
            舊版沿用通用模式以文字標題切塊，對話文字被當圖片裁出、插圖被切一半。
@@ -2457,7 +2527,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             return {picked,excluded:Math.max(0,total-picked.length),found:total};
         }
 
-        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,frontMatterPages:practiceFrontMatterPages,vocabPages:practiceVocabPages,headingKind:practiceHeadingKind,textStats:practiceTextStats,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul,applyTarget:applyPracticeTargetToItems,resolvedTarget:practiceResolvedTarget,syncTargetFromDetection:syncPracticeTargetFromDetection,targetManual:practiceTargetManual};
+        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,frontMatterPages:practiceFrontMatterPages,vocabPages:practiceVocabPages,isVocabCard:practiceIsVocabCard,gridSiblings:practiceGridSiblings,titleAbove:practiceTitleAbove,whiteRatio:practiceWhiteRatio,headingKind:practiceHeadingKind,textStats:practiceTextStats,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul,applyTarget:applyPracticeTargetToItems,resolvedTarget:practiceResolvedTarget,syncTargetFromDetection:syncPracticeTargetFromDetection,targetManual:practiceTargetManual};
 
         // 綁定上傳事件
         fileInputTop.addEventListener('change', handleFileSelect);
@@ -2551,11 +2621,18 @@ body>header,body>main,.crop-topbar{max-width:100%}
                     /* 排除編者的話等前置頁，以及整頁文字圖（框內文字很多的內嵌圖） */
                     const frontPages = practiceFrontMatterPages(pageTextItems, pdfDoc.numPages);
                     const vocabPages = practiceVocabPages(pageTextItems, pdfDoc.numPages);
-                    const sceneCandidates = allCandidates.filter(c => {
+                    const gridCounts = practiceGridSiblings(allCandidates);
+                    const sceneCandidates = allCandidates.filter((c,ci) => {
                         if (frontPages.has(c.pageNum)) return false;
                         if (vocabPages.has(c.pageNum)) return false; /* 手語詞彙頁整頁排除 */
                         const st = practiceTextStats(c.pageNum, c.box);
                         if (st.chars >= 80 || st.lines >= 8) { practiceTextExcludedCount++; return false; }
+                        /* 詞彙卡特徵（白底連續動作格/格狀排列/短標題在圖上方）排除，
+                           只留有場景背景的情境圖 */
+                        if (practiceIsVocabCard({box:c.box,
+                            whiteRatio:practiceWhiteRatio(c.pageNum,c.box),
+                            gridSiblings:gridCounts[ci],
+                            titleAbove:practiceTitleAbove(c.pageNum,c.box)})) return false;
                         return true;
                     });
                     practiceExcludedCount += allCandidates.length - sceneCandidates.length;
