@@ -597,7 +597,8 @@ body>header,body>main,.crop-topbar{max-width:100%}
 .cl-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .cl-badge{font-size:12px;font-weight:800;border-radius:999px;padding:3px 9px;line-height:1.5;background:linear-gradient(135deg,#e6f5ec,#d9f5e4);color:#256b4c;border:1px solid #b9e2cb}
 .cl-badge.st-同名已有圖{background:linear-gradient(135deg,#fff6e0,#fdf3d7);color:#8a6414;border-color:#ecd9a0}
-.cl-badge.st-內容重複{background:linear-gradient(135deg,#e3f0fb,#dff0fa);color:#2f5d8f;border-color:#b9d4ea}
+.cl-badge.st-完全相同{background:linear-gradient(135deg,#e3f0fb,#dff0fa);color:#2f5d8f;border-color:#b9d4ea}
+.cl-badge.st-高度相似{background:linear-gradient(135deg,#fff3d6,#fdeec3);color:#8a6414;border-color:#ecd9a0}
 .cl-badge.st-名稱未填{background:linear-gradient(135deg,#fdeeda,#fff1e0);color:#9a5b13;border-color:#f0cf9f}
 .cl-badge.cl-missing{background:linear-gradient(135deg,#e9e2fb,#e3f0fc);color:#3d3f8f;border-color:#c7d4f5}
 .cl-overwrap{display:flex;gap:7px;align-items:center;margin-top:8px;font-size:13.5px;font-weight:800;color:#8a6414;cursor:pointer}
@@ -974,7 +975,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
     </div>
     <div class="cl-modal" id="clUploadModal" role="dialog" aria-modal="true" aria-label="存到雲端圖庫">
         <div class="cl-mbox"><h3 id="clUploadTitle">☁️ 存到雲端圖庫</h3>
-        <p>逐張確認名稱與狀態後再上傳。圖片會先壓縮（最長邊約 900px、目標每張 ≤120KB）；⚠ 提醒：同名圖預設勾選、將覆蓋圖庫原圖，不想覆蓋請取消勾選；內容重複只合併名稱、不重複存大檔。取消不會寫入雲端。</p>
+        <p>逐張確認名稱與狀態後再上傳。圖片會先壓縮（最長邊約 900px、目標每張 ≤120KB）；⚠ 提醒：完全相同與高度相似的圖會自動標記並預設不勾選（保留一張，要保留這張再自己勾選）；同名但不相似的圖預設勾選、將覆蓋圖庫原圖，不想覆蓋請取消勾選。取消不會寫入雲端。</p>
         <div class="cl-fields">
             <label class="cl-field">冊別（例：7）<input type="text" id="clBook" inputmode="numeric" placeholder="未分類"></label>
             <label class="cl-field">單元（例：3）<input type="text" id="clUnit" inputmode="numeric" placeholder="依各張單元"></label>
@@ -4374,7 +4375,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
 
         /* ===== 雲端詞彙圖庫（2026-12-27）=====
            重用既有 Firebase 鍵：images/{id}={data}（大檔只存一份）、
-           imagesIndex/{id}={id,names,src,legacy,book,unit,source,size,hash,updatedAt,library:true}
+           imagesIndex/{id}={id,names,src,legacy,book,unit,source,size,hash,phash,updatedAt,library:true}
            教材以 names 對應找圖；舊資料無新欄位相容，library 未設定視為圖庫圖。 */
         (function cloudLibrary(){
         'use strict';
@@ -4492,7 +4493,12 @@ body>header,body>main,.crop-topbar{max-width:100%}
         function fbFetch(path,opts){return fetch(FB+path,opts).then(function(r){
           if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})}
         function fbGet(path){return fbFetch(path)}
-        function fbPut(path,value){return fbFetch(path,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)})}
+        function fbPut(path,value){
+          /* 相似指紋的本機快取欄位（_ph*）不寫回雲端索引 */
+          if(path.indexOf('/imagesIndex/')===0&&value&&typeof value==='object'&&!Array.isArray(value)){
+            value=Object.assign({},value);
+            delete value._phash;delete value._phTried;delete value._phObj;delete value._phObjSrc}
+          return fbFetch(path,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)})}
         function fbDelete(path){return fbFetch(path,{method:'DELETE'})}
         var indexList=[],indexLoaded=false,libraryOpen=false,visibleCount=24,dataCache={},selected={},observer=null;
         var thumbQueue=[],thumbActive=0;
@@ -4554,6 +4560,81 @@ body>header,body>main,.crop-topbar{max-width:100%}
           for(var i=0;i<bytes.length;i++){h1^=bytes[i];h1=Math.imul(h1,16777619)>>>0;h2=(Math.imul(h2,31)+bytes[i])>>>0}
           return 'fnv:'+h1.toString(16)+'-'+h2.toString(16)+'-'+bytes.length})}
 
+        /* ---- 相似圖指紋（2027-01-01）：16x16 正規化灰階量化＋長寬比＋平均色，
+           存進 imagesIndex 的 phash 欄位，之後比對不必再抓大檔。
+           舊圖沒有 phash：預覽時只抓「同名／同段落／同冊單元」候選圖在本機算（不寫回雲端，
+           取消上傳零寫入）。判斷分兩級：嚴格近重複（重壓縮、微裁）不限名稱自動排除；
+           中度相似（裁切範圍差較多）只在同名或同綜合活動段落時排除，
+           避免不同手語詞彙圖只差手勢就被誤殺。被排除只是預設不勾，老師可再勾選保留。 */
+        function phashFromPixels(px,w,h,ar){
+          /* px: RGBA 陣列（已縮到 w x h）；回傳指紋字串，近全白/全黑無特徵回 null */
+          var gray=[],sr=0,sg=0,sb=0,n=w*h;
+          for(var i=0;i<n;i++){var r=px[i*4],g=px[i*4+1],b=px[i*4+2];
+            gray.push(0.299*r+0.587*g+0.114*b);sr+=r;sg+=g;sb+=b}
+          var grid=[];
+          for(var ty=0;ty<16;ty++)for(var tx=0;tx<16;tx++){
+            var x0=Math.floor(tx*w/16),x1=Math.max(x0+1,Math.floor((tx+1)*w/16));
+            var y0=Math.floor(ty*h/16),y1=Math.max(y0+1,Math.floor((ty+1)*h/16));
+            var sum=0,cnt=0;
+            for(var y=y0;y<y1;y++)for(var x=x0;x<x1;x++){sum+=gray[y*w+x];cnt++}
+            grid.push(sum/cnt)}
+          var mean=grid.reduce(function(a,v){return a+v},0)/256;
+          var sd=Math.sqrt(grid.reduce(function(a,v){return a+(v-mean)*(v-mean)},0)/256);
+          if(sd<6)return null; /* 近乎單色：沒有可比對的特徵，不參與相似判斷 */
+          var hex=grid.map(function(v){
+            var q=Math.round(((v-mean)/sd+2.5)/5*15);
+            return Math.max(0,Math.min(15,q)).toString(16)}).join('');
+          return 'p1:'+Math.round((ar||1)*1000)+':'+Math.round(sr/n)+','+Math.round(sg/n)+','+Math.round(sb/n)+':'+hex}
+        function computePhash(dataUrl){return new Promise(function(resolve){
+          if(!dataUrl){resolve(null);return}
+          var img=new Image();
+          img.onload=function(){try{
+            var cv=document.createElement('canvas');cv.width=32;cv.height=32;
+            var ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,32,32);
+            ctx.drawImage(img,0,0,32,32);
+            var px=ctx.getImageData(0,0,32,32).data;
+            resolve(phashFromPixels(px,32,32,img.naturalWidth/Math.max(1,img.naturalHeight)));
+          }catch(e){resolve(null)}};
+          img.onerror=function(){resolve(null)};
+          img.src=dataUrl})}
+        function parsePhash(str){
+          if(!str||typeof str!=='string')return null;
+          var m=/^p1:(\d+):(\d+),(\d+),(\d+):([0-9a-f]{256})$/.exec(str);
+          if(!m)return null;
+          var grid=m[5].split('').map(function(c){return parseInt(c,16)/15*5-2.5});
+          var sorted=grid.slice().sort(function(a,b){return a-b});
+          var med=(sorted[127]+sorted[128])/2;
+          return {ar:+m[1]/1000,avg:[+m[2],+m[3],+m[4]],grid:grid,med:med}}
+        function phashObjOf(obj,field){
+          var str=obj?(obj[field]||obj.phash||obj._phash):null;
+          if(!str)return null;
+          if(obj._phObj&&obj._phObjSrc===str)return obj._phObj;
+          var parsed=parsePhash(str);
+          if(obj){obj._phObj=parsed;obj._phObjSrc=str}
+          return parsed}
+        /* 回傳 {hash:0..736, mad, color, arDiff}；hash=灰階格 aHash+dHash+vHash 差異位元數 */
+        function phashDistance(p1,p2){
+          if(!p1||!p2)return null;
+          var arDiff=Math.abs(p1.ar-p2.ar)/Math.max(p1.ar,p2.ar);
+          var color=(Math.abs(p1.avg[0]-p2.avg[0])+Math.abs(p1.avg[1]-p2.avg[1])+Math.abs(p1.avg[2]-p2.avg[2]))/3;
+          if(arDiff>0.25||color>34)return {hash:999,mad:9,color:color,arDiff:arDiff};
+          var hash=0,madSum=0;
+          for(var i=0;i<256;i++){
+            if((p1.grid[i]>p1.med)!==(p2.grid[i]>p2.med))hash++;
+            madSum+=Math.abs(p1.grid[i]-p2.grid[i]);
+            var x=i%16,y=(i/16)|0;
+            if(x<15&&(p1.grid[i]>p1.grid[i+1])!==(p2.grid[i]>p2.grid[i+1]))hash++;
+            if(y<15&&(p1.grid[i]>p1.grid[i+16])!==(p2.grid[i]>p2.grid[i+16]))hash++;
+            if(hash>160&&madSum>110)break; /* 已遠超門檻，提早結束 */
+          }
+          return {hash:hash,mad:madSum/256,color:color,arDiff:arDiff}}
+        /* 2=嚴格近重複（不限名稱）；1=中度相似（需同名/同段落）；0=不相似 */
+        function similarLevel(dist,sameIdentity){
+          if(!dist)return 0;
+          if(dist.hash<=36&&dist.mad<=0.14&&dist.color<=20&&dist.arDiff<=0.16)return 2;
+          if(sameIdentity&&dist.hash<=115&&dist.mad<=0.30&&dist.color<=26&&dist.arDiff<=0.22)return 1;
+          return 0}
+
         /* ---- 上傳預覽 ---- */
         var prepared=[],zipMeta=null;
         function entryCategory(e){return e.practice?'practice':'vocab'}
@@ -4565,32 +4646,114 @@ body>header,body>main,.crop-topbar{max-width:100%}
         }
         function missingFor(name){name=(name||'').trim();var out=[];
           Object.keys(MISSING).forEach(function(b){if(MISSING[b].indexOf(name)>=0)out.push('第'+b+'冊缺圖')});return out}
+        var simNote='';
+        function recDisplayName(rec){
+          if(!rec)return '';
+          if(rec.names)return namesOf(rec).join('、');
+          return (rec.name||'').trim()}
+        function samePracticeSection(e,info){
+          return !!(e.practice&&info&&String(info.book)===String(e.practice.book)&&
+            String(info.unit)===String(e.practice.unit)&&info.section===e.practice.section)}
+        /* 找與 e 高度相似的既有圖：先同批已保留的那張，再圖庫；綜合活動與詞彙不跨類比對 */
+        function findSimilar(e,idx){
+          var mine=phashObjOf(e);if(!mine)return null;
+          var name=(e.name||'').trim(),best=null;
+          function consider(rec,kind,sameIdentity){
+            var other=phashObjOf(rec);if(!other)return;
+            var dist=phashDistance(mine,other);
+            var level=similarLevel(dist,sameIdentity);
+            if(!level)return;
+            if(!best||level>best.level||(level===best.level&&dist.hash<best.dist.hash))
+              best={rec:rec,kind:kind,level:level,dist:dist}}
+          for(var i=0;i<idx;i++){var o=prepared[i];
+            if(o.broken||!(o.name||'').trim())continue;
+            if(o.status==='完全相同'||o.status==='高度相似')continue; /* 只跟保留的那張比 */
+            if(!!o.practice!==!!e.practice)continue;
+            consider(o,'batch',(o.name||'').trim()===name||
+              (e.practice&&o.practice&&String(o.practice.book)===String(e.practice.book)&&
+               String(o.practice.unit)===String(e.practice.unit)&&o.practice.section===e.practice.section))}
+          indexList.forEach(function(rec){
+            if(isPracticeRec(rec)!==!!e.practice)return;
+            consider(rec,'cloud',namesOf(rec).indexOf(name)>=0||
+              samePracticeSection(e,practiceInfo(rec)))});
+          return best}
+        /* 舊圖沒有 phash：只抓同名／同段落／同冊單元候選在本機算指紋（上限60張，
+           同名與同段落優先）；只讀不寫，取消上傳不會寫入雲端。算過的留在記憶體，
+           同一頁面再開預覽不重抓。 */
+        function resolveCloudPhashes(){
+          var names={},slots={},units={};
+          prepared.forEach(function(e){
+            var nm=(e.name||'').trim();if(nm)names[nm]=1;
+            if(e.practice)slots[e.practice.book+'-'+e.practice.unit+'-'+e.practice.section]=1;
+            else if(e.book!==''&&e.book!=null&&e.unit!==''&&e.unit!=null)units[e.book+'-'+e.unit]=1});
+          var cands=[];
+          indexList.forEach(function(rec){
+            if(rec.phash||rec._phash||rec._phTried)return;
+            var info=practiceInfo(rec),prio=0;
+            if(namesOf(rec).some(function(n){return names[n]}))prio=3;
+            else if(info&&slots[info.book+'-'+info.unit+'-'+info.section])prio=2;
+            else if(!info&&((metaVal(rec.book)&&metaVal(rec.unit)&&units[metaVal(rec.book)+'-'+metaVal(rec.unit)])||
+              inferredPairs(rec).some(function(pr){return units[pr]})))prio=1;
+            if(prio)cands.push({rec:rec,prio:prio})});
+          cands.sort(function(a,b){return b.prio-a.prio});
+          simNote=cands.length>60?'圖庫舊圖候選較多，這次只比對最相關的 60 張（同名／同段落優先）；其餘舊圖的相似圖可能沒被標出。':'';
+          cands=cands.slice(0,60);
+          if(!cands.length)return Promise.resolve();
+          var next=0;
+          function worker(){
+            if(next>=cands.length)return Promise.resolve();
+            var rec=cands[next++].rec;rec._phTried=true;
+            return fetchData(rec.id).then(function(url){return computePhash(url)})
+              .then(function(ph){if(ph)rec._phash=ph})
+              .catch(function(){})
+              .then(worker)}
+          var workers=[];for(var i=0;i<Math.min(6,cands.length);i++)workers.push(worker());
+          return Promise.all(workers).then(function(){})}
         function classifyAll(){
           var seenHash={},seenName={};
-          prepared.forEach(function(e){
-            var name=(e.name||'').trim();e.missing=e.practice?[]:missingFor(name);e.dupRec=null;e.sameRec=null;
+          prepared.forEach(function(e,idx){
+            var name=(e.name||'').trim();e.missing=e.practice?[]:missingFor(name);
+            e.dupRec=null;e.sameRec=null;e.simRec=null;e.simKind=null;
             if(e.broken){e.status='無法讀取';e.checked=false}
             else if(!name){e.status='名稱未填';e.checked=false}
-            else if(byHashFor(e)||seenHash[e.hash]){e.status='內容重複';e.dupRec=byHashFor(e)||seenHash[e.hash]}
-            else if(byNameFor(e)||seenName[name]){e.status='同名已有圖';e.sameRec=byNameFor(e)||seenName[name]}
-            else e.status='新圖';
-            /* 同名預設覆蓋；老師手動取消過覆蓋勾選就尊重，不被重新分類蓋回 */
-            if(e.status==='同名已有圖'){if(!e.overwriteTouched)e.overwrite=true}
+            else if(byHashFor(e)||(e.hash&&seenHash[e.hash])){
+              e.status='完全相同';e.dupRec=byHashFor(e)||seenHash[e.hash]}
+            else{
+              var same=byNameFor(e)||seenName[name]||null;
+              var sim=findSimilar(e,idx);
+              if(sim){e.status='高度相似';e.simRec=sim.rec;e.simKind=sim.kind;e.sameRec=same}
+              else if(same){e.status='同名已有圖';e.sameRec=same}
+              else e.status='新圖';
+            }
+            /* 同名（或同名且高度相似、老師改勾選時）預設覆蓋；
+               老師手動取消過覆蓋勾選就尊重，不被重新分類蓋回 */
+            if(e.status==='同名已有圖'||(e.status==='高度相似'&&e.sameRec)){
+              if(!e.overwriteTouched)e.overwrite=true}
             else e.overwrite=false;
-            if(e.hash&&!seenHash[e.hash])seenHash[e.hash]=e;
-            if(name&&!seenName[name])seenName[name]=e;
+            if(e.hash&&!seenHash[e.hash]&&!e.broken&&name)seenHash[e.hash]=e;
+            if(name&&!seenName[name]&&!e.broken)seenName[name]=e;
           })}
         function statusText(e){
-          if(e.status==='內容重複')return '內容重複（圖庫已有相同圖片'+(e.dupRec&&e.dupRec.names?'「'+namesOf(e.dupRec).join('、')+'」':'')+'；勾選只合併名稱，不重複存大檔）';
+          if(e.status==='完全相同'){
+            var dn=recDisplayName(e.dupRec);
+            return '完全相同（與'+(e.dupRec&&e.dupRec.names?'圖庫已有':'同批')+(dn?'「'+dn+'」':'')+
+              '一模一樣，預設不勾選、保留一張；勾選只合併名稱，不重複存大檔）'}
+          if(e.status==='高度相似'){
+            var sn=recDisplayName(e.simRec);
+            return '高度相似（與'+(e.simKind==='cloud'?'圖庫已有':'同批')+(sn?'「'+sn+'」':'')+
+              '很像，可能是同一張圖裁切略不同，預設不勾選、保留一張；要保留這張請勾選'+
+              (e.sameRec?'，勾選後將覆蓋同名原圖':'')+'）'}
           if(e.status==='同名已有圖')return e.overwrite?'同名已有圖・將覆蓋（預設勾選；不想覆蓋請取消勾選）':'同名已有圖・未勾選覆蓋（不會覆蓋原圖）';
           if(e.status==='名稱未填')return '名稱未填（填好名稱才能上傳）';
           if(e.status==='無法讀取')return '無法讀取（這張圖片損壞或格式不支援，會略過，不影響其他張）';
           return '新圖'}
         function applyUploadDefaults(){
-          /* 預設勾選：新圖＋同名已有圖（同名同時預設覆蓋）；內容重複/未命名/無法讀取不勾 */
+          /* 預設勾選：新圖＋同名已有圖（同名同時預設覆蓋）；
+             完全相同/高度相似/未命名/無法讀取不勾，保留一張 */
           prepared.forEach(function(e){
             e.checked=e.status==='新圖'||e.status==='同名已有圖';
-            e.overwrite=e.status==='同名已有圖';e.overwriteTouched=false})}
+            e.overwrite=e.status==='同名已有圖'||(e.status==='高度相似'&&!!e.sameRec);
+            e.overwriteTouched=false})}
         function renderPrepared(){
           var box=$('clUploadList');box.innerHTML='';
           prepared.forEach(function(e,i){
@@ -4621,23 +4784,31 @@ body>header,body>main,.crop-topbar{max-width:100%}
             var applyBox=row.querySelector('.cl-apply');
             if(applyBox)applyBox.addEventListener('change',function(ev){e.apply=ev.target.checked;updateUploadSummary()});
             row.querySelector('.cl-name').addEventListener('input',function(ev){
-              e.name=ev.target.value;classifyAll();refreshRowBadges();updateUploadSummary()});
+              e.name=ev.target.value;classifyAll();refreshRowBadges();updateUploadSummary();
+              /* 改名後若與尚無指紋的舊圖同名，補抓該圖比對相似（只讀不寫） */
+              clearTimeout(e._simTimer);
+              e._simTimer=setTimeout(function(){
+                if(prepared.indexOf(e)<0)return;
+                resolveCloudPhashes().then(function(){
+                  if(prepared.indexOf(e)<0)return;
+                  classifyAll();refreshRowBadges();updateUploadSummary()})},400)});
             row.querySelector('.cl-fcat').addEventListener('change',function(ev){
               if(ev.target.value==='practice'){e.practice={book:parseNumOrStr(e.book),unit:parseNumOrStr(e.unit),
                 section:row.querySelector('.cl-fsec').value||'dialogue1',
                 index:parseNumOrStr(row.querySelector('.cl-fidx').value)||1}}
               else e.practice=null;
-              renderPrepared()});
+              classifyAll();renderPrepared()});
             row.querySelector('.cl-fbook').addEventListener('input',function(ev){
-              e.book=ev.target.value.trim();syncEntryPractice(e);refreshRowBadges()});
+              e.book=ev.target.value.trim();syncEntryPractice(e);classifyAll();refreshRowBadges();updateUploadSummary()});
             row.querySelector('.cl-funit').addEventListener('input',function(ev){
-              e.unit=ev.target.value.trim();syncEntryPractice(e);refreshRowBadges()});
+              e.unit=ev.target.value.trim();syncEntryPractice(e);classifyAll();refreshRowBadges();updateUploadSummary()});
             row.querySelector('.cl-fsec').addEventListener('change',function(ev){
               if(e.practice){e.practice.section=ev.target.value;
                 if(e.practice.section==='qa'||e.practice.section==='activity'||e.practice.section==='patternPractice')e.apply=false}
-              renderPrepared()});
+              classifyAll();renderPrepared()});
             row.querySelector('.cl-fidx').addEventListener('input',function(ev){
-              if(e.practice)e.practice.index=parseNumOrStr(ev.target.value);refreshRowBadges()});
+              if(e.practice)e.practice.index=parseNumOrStr(ev.target.value);
+              classifyAll();refreshRowBadges();updateUploadSummary()});
           });
           refreshRowBadges();updateUploadSummary();
         }
@@ -4648,20 +4819,26 @@ body>header,body>main,.crop-topbar{max-width:100%}
             e.missing.forEach(function(m){badges+='<span class="cl-badge cl-missing">可補：'+esc(m)+'「'+esc(e.name.trim())+'」</span>'});
             if(e.practice)badges+='<span class="cl-badge cl-practice">'+esc(practiceLabel({category:'practice',book:e.practice.book,unit:e.practice.unit,section:e.practice.section,index:e.practice.index}))+'</span>';
             row.querySelector('.cl-badges').innerHTML=badges;
-            row.querySelector('.cl-overwrap').style.display=e.status==='同名已有圖'?'flex':'none';
+            row.querySelector('.cl-overwrap').style.display=(e.status==='同名已有圖'||(e.status==='高度相似'&&e.sameRec))?'flex':'none';
             row.querySelector('.cl-over').checked=!!e.overwrite;
             var inc=row.querySelector('.cl-inc');inc.disabled=e.status==='名稱未填'||!!e.broken;
             inc.checked=!!e.checked&&e.status!=='名稱未填'&&!e.broken;
           })}
         function selectedPrepared(){return prepared.filter(function(e){return e.checked&&e.name.trim()&&!e.broken})}
-        function writeBytes(){return selectedPrepared().reduce(function(s,e){return s+(e.status==='內容重複'?0:e.size)},0)}
+        function writeBytes(){return selectedPrepared().reduce(function(s,e){return s+(e.status==='完全相同'?0:e.size)},0)}
         function updateUploadSummary(){
           var sel=selectedPrepared(),before=sel.reduce(function(s,e){return s+e.origSize},0),
               after=sel.reduce(function(s,e){return s+e.size},0),wb=writeBytes();
           var applyN=sel.filter(function(e){return e.practice&&e.apply&&e.practice.section!=='qa'&&e.practice.section!=='activity'&&e.practice.section!=='patternPractice'}).length;
-          var overN=sel.filter(function(e){return e.status==='同名已有圖'&&e.overwrite}).length;
+          var overN=sel.filter(function(e){return e.overwrite&&e.sameRec&&
+            (e.status==='同名已有圖'||e.status==='高度相似')}).length;
+          var exactN=prepared.filter(function(e){return e.status==='完全相同'&&!e.checked}).length;
+          var simN=prepared.filter(function(e){return e.status==='高度相似'&&!e.checked}).length;
           $('clUploadSummary').textContent='已勾選 '+sel.length+'／'+prepared.length+' 張；壓縮前約 '+fmtSize(before)+'，壓縮後約 '+fmtSize(after)+
-            '，實際寫入雲端約 '+fmtSize(wb)+(overN?'；其中 '+overN+' 張同名圖將覆蓋圖庫原圖':'')+(applyN?'；其中 '+applyN+' 張勾選同時套用到共用版（按上傳會再確認）。':'。')+
+            '，實際寫入雲端約 '+fmtSize(wb)+
+            (exactN||simN?'；已自動排除'+(exactN?'完全相同 '+exactN+' 張':'')+(exactN&&simN?'、':'')+(simN?'高度相似 '+simN+' 張':'')+'（預設不勾選、保留一張，要保留請自己勾選）':'')+
+            (overN?'；其中 '+overN+' 張同名圖將覆蓋圖庫原圖':'')+(applyN?'；其中 '+applyN+' 張勾選同時套用到共用版（按上傳會再確認）。':'。')+
+            (simNote?'⚠ '+simNote:'')+
             (zipMeta?'ZIP 略過非圖片 '+zipMeta.skipped+' 個、無法讀取 '+zipMeta.failed+' 張。':'')+
             (wb>20*1048576?'⚠ 單批超過 20 MB，按上傳時會再確認。':'')+
             (sel.length>300?'⚠ 單批超過 300 張，按上傳時會再確認。':'');
@@ -4709,18 +4886,23 @@ body>header,body>main,.crop-topbar{max-width:100%}
           loadIndex().then(function(){
             return Promise.all(items.map(function(item){
               return compressImage(item.dataUrl).then(function(c){
-                return hashBlob(c.blob).then(function(hash){
+                return Promise.all([hashBlob(c.blob),computePhash(c.dataUrl)]).then(function(hp){
+                  var hash=hp[0],phash=hp[1];
                   var placeholder=!item.name||item.nameSource==='none'||/^詞彙_\d+$/.test(item.name.trim());
                   return {item:item,name:placeholder?'':item.name.trim(),origSize:dataUrlBytes(item.dataUrl),
                     blob:c.blob,dataUrl:c.dataUrl,size:c.size,type:c.type,width:c.width,height:c.height,
-                    hash:hash,checked:false,overwrite:false,status:'新圖',missing:[],
+                    hash:hash,phash:phash,checked:false,overwrite:false,status:'新圖',missing:[],
                     practice:item.practice||null,apply:false,savedId:null,
                     book:item.practice?item.practice.book:parseNumOrStr($('clBook').value),
                     unit:item.practice?item.practice.unit:(item.unit||parseNumOrStr($('clUnit').value)),
                     source:$('clSource').value.trim()}})})}));
           }).then(function(list){
-            prepared=list;classifyAll();
-            applyUploadDefaults(); /* 新圖＋同名圖預設勾選，同名預設覆蓋 */
+            prepared=list;
+            $('clUploadList').innerHTML='<p class="cl-note">正在與雲端圖庫比對完全相同與高度相似圖片…</p>';
+            return resolveCloudPhashes();
+          }).then(function(){
+            classifyAll();
+            applyUploadDefaults(); /* 新圖＋同名圖預設勾選；完全相同/高度相似不勾 */
             renderPrepared();
           }).catch(function(err){
             $('clUploadList').innerHTML='<p class="cl-note">準備上傳失敗：'+esc(err.message)+'。請確認網路後再試一次（尚未寫入雲端）。</p>'});
@@ -4740,6 +4922,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             if(book!=='')rec.book=book;if(unit!=='')rec.unit=unit;
           }
           rec.library=true;rec.updatedAt=Date.now();
+          if(e.phash)rec.phash=e.phash; /* 相似指紋，之後預覽比對不必再抓大檔 */
           if(source)rec.source=source;
           if(rec.book===undefined)rec.book='';if(rec.unit===undefined)rec.unit='';
           if(rec.source===undefined)rec.source='';if(rec.legacy===undefined)rec.legacy=false;
@@ -4788,7 +4971,8 @@ body>header,body>main,.crop-topbar{max-width:100%}
           var sel=selectedPrepared();
           var badName=prepared.filter(function(e){return e.checked&&!e.name.trim()});
           if(badName.length){showMsg('名稱未填','有勾選的圖片尚未填名稱，請填好或取消勾選後再上傳（尚未寫入雲端）。');return}
-          var noOver=sel.filter(function(e){return e.status==='同名已有圖'&&!e.overwrite});
+          var noOver=sel.filter(function(e){return e.sameRec&&!e.overwrite&&
+            (e.status==='同名已有圖'||e.status==='高度相似')});
           if(noOver.length){showMsg('同名已有圖未確認覆蓋','「'+noOver.map(function(e){return e.name.trim()}).join('、')+'」圖庫已有同名圖。'+
             '要換圖請逐張勾選「覆蓋同名圖」，或取消勾選這幾張（尚未寫入雲端）。');return}
           if(!sel.length)return;
@@ -4810,11 +4994,11 @@ body>header,body>main,.crop-topbar{max-width:100%}
               $('clUploadSummary').textContent='上傳中 '+(k+1)+'／'+sel.length+'：「'+e.name.trim()+'」…';
               try{
                 var dup=byHashFor(e);
-                if(dup){ /* 內容重複：只合併 names/metadata，不重複存大檔 */
+                if(dup){ /* 完全相同：只合併 names/metadata，不重複存大檔 */
                   var rec1=mergedIndex(dup,e,parseNumOrStr(e.book==null||e.book==='' ?book:e.book),parseNumOrStr(e.unit==null||e.unit===''?(e.item&&e.item.unit?e.item.unit:unit):e.unit),e.source||source);
                   await fbPut('/imagesIndex/'+encodeURIComponent(rec1.id)+'.json',rec1);
                   Object.assign(dup,rec1);e.savedId=rec1.id;
-                }else if(e.status==='同名已有圖'&&e.overwrite&&e.sameRec&&(e.sameRec.id||e.sameRec.savedId)){
+                }else if((e.status==='同名已有圖'||e.status==='高度相似')&&e.overwrite&&e.sameRec&&(e.sameRec.id||e.sameRec.savedId)){
                   /* sameRec 可能是圖庫紀錄，或同批先上傳的同名圖（savedId） */
                   var targetId=e.sameRec.id||e.sameRec.savedId;
                   var target=indexList.filter(function(r){return r.id===targetId})[0]||e.sameRec;
@@ -4925,8 +5109,9 @@ body>header,body>main,.crop-topbar{max-width:100%}
                 var dataUrl=await blobToDataUrl(blob);
                 var c=await compressImage(dataUrl);
                 var hash=await hashBlob(c.blob);
+                var phash=await computePhash(c.dataUrl);
                 list.push({item:null,name:meta.name,origSize:blob.size,blob:c.blob,dataUrl:c.dataUrl,
-                  thumbUrl:c.dataUrl,size:c.size,type:c.type,width:c.width,height:c.height,hash:hash,
+                  thumbUrl:c.dataUrl,size:c.size,type:c.type,width:c.width,height:c.height,hash:hash,phash:phash,
                   checked:false,overwrite:false,status:'新圖',missing:[],practice:meta.practice,
                   apply:false,savedId:null,book:meta.book,unit:meta.unit,
                   source:'ZIP 匯入／'+zipMeta.fileName,zipPath:en.name});
@@ -4941,8 +5126,11 @@ body>header,body>main,.crop-topbar{max-width:100%}
               }
             }
             zipMeta.failed=failed;
-            prepared=list;classifyAll();
-            applyUploadDefaults(); /* ZIP 同上：同名預設勾選覆蓋 */
+            prepared=list;
+            $('clUploadList').innerHTML='<p class="cl-note">正在與雲端圖庫比對完全相同與高度相似圖片…</p>';
+            await resolveCloudPhashes();
+            classifyAll();
+            applyUploadDefaults(); /* ZIP 同上：同名預設勾選覆蓋，完全相同/高度相似不勾 */
             renderPrepared();
             if(!unlocked)$('clUploadSummary').textContent+=' 目前未解鎖：可先預覽，按「確認上傳」時會要求老師密碼。';
           })().catch(function(err){
@@ -5413,7 +5601,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
 
         window.__clSyncCrop=function(count){var b=$('clUploadBtn');if(b)b.disabled=count===0};
         if(window.__clSyncCrop)window.__clSyncCrop(croppedItems.filter(function(i){return i.enabled}).length);
-        window.__cloudLib={loadIndex:loadIndex,compressImage:compressImage,hashBlob:hashBlob,
+        window.__cloudLib={loadIndex:loadIndex,compressImage:compressImage,hashBlob:hashBlob,computePhash:computePhash,parsePhash:parsePhash,phashDistance:phashDistance,similarLevel:similarLevel,classifyAll:classifyAll,resolveCloudPhashes:resolveCloudPhashes,applyUploadDefaults:applyUploadDefaults,renderPrepared:renderPrepared,setPrepared:function(list){prepared=list},
           deleteRecord:deleteRecord,openUploadPreview:openUploadPreview,
           isUnlocked:function(){return unlocked},
           getIndex:function(){return indexList},getPrepared:function(){return prepared},
