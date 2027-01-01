@@ -798,7 +798,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
         <section id="practice-bar" aria-label="綜合活動圖片設定">
             <h2>🖼️ 綜合活動圖片模式</h2>
             <div class="pr-controls">
-                <p class="cl-note pr-note">只顯示「句型及練習／看圖回答問題／對話練習／看圖說故事」標題之後、「聾人文化」之前的所有插圖（不限張數，句型段的黑板公式圖也會抓）；標題之前的圖片（包含手語詞彙圖）一律不抓，找不到標題時不備援抓圖，請用「新增詞彙框」手動框選。依所在段落自動命名；每段可再上傳多張，套用會附加顯示。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
+                <p class="cl-note pr-note">只顯示「句型及練習／看圖回答問題／對話練習／看圖說故事」標題之後、「聾人文化」之前的所有插圖（不限張數，句型段的黑板公式圖也會抓，單元標題橫幅／頁首裝飾不抓）；標題之前的圖片（包含手語詞彙圖）一律不抓，找不到標題時不備援抓圖，請用「新增詞彙框」手動框選。依所在段落自動命名；每段可再上傳多張，套用會附加顯示。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
                 <div class="pr-target" aria-label="上傳目標">
                     <span class="pr-target-label">上傳到：</span>
                     <label class="pr-field">冊別<select id="prBook" aria-label="上傳到第幾冊">
@@ -2335,6 +2335,53 @@ body>header,body>main,.crop-topbar{max-width:100%}
         function practiceIsPatternSection(section){
             return section==='patternPractice'||section==='pattern1'||section==='pattern2';
         }
+        /* 單元標題橫幅／頁首裝飾排除（2027-01-01 老師截圖）：頁首亮色色塊寫「單元2」
+           加直排單元名，是版面裝飾不是插圖，不進綜合活動。判法兩路：
+           ①文字層：框內有「單元＋數字」且框在頁首或貼頁邊；
+           ②像素：頁首/側邊、白底多、有一塊亮而飽和的實心色（橫幅色塊）、深色少。
+           黑板公式圖是深色大矩形、亮飽和色少，不會被誤判（且補抓框另有豁免）。 */
+        function practiceBannerFeatures(f){
+            /* f:{box,text,whiteRatio,brightSaturatedRatio,darkRatio} 純函式供 mock 驗證 */
+            const box=f.box,centerY=box[1]+box[3]/2;
+            const inHeader=box[1]<=0.16||centerY<=0.16;
+            const touchesSide=box[0]<=0.03||box[0]+box[2]>=0.97;
+            const text=(f.text||'').replace(/[\s　]/g,'');
+            if(/單元[0-9０-９一二三四五六七八九十]/.test(text)&&(inHeader||touchesSide))return true;
+            const white=f.whiteRatio!=null&&f.whiteRatio>=0.45;
+            const someWhite=f.whiteRatio!=null&&f.whiteRatio>=0.20; /* 緊裁橫幅色塊佔大半、白底較少 */
+            const bright=f.brightSaturatedRatio!=null
+                &&f.brightSaturatedRatio>=0.08&&f.brightSaturatedRatio<=0.85;
+            const notDark=f.darkRatio==null||f.darkRatio<0.25;
+            if(someWhite&&bright&&notDark&&inHeader&&box[3]<=0.22)return true;
+            if(white&&bright&&notDark&&touchesSide&&box[1]<=0.25&&box[2]<=0.45)return true;
+            return false;
+        }
+        function practiceColorRatios(pageNum,box){
+            try{
+                const canvas=pageCanvases[pageNum];if(!canvas)return null;
+                const ctx=canvas.getContext('2d');
+                const sx=Math.floor(canvas.width*box[0]),sy=Math.floor(canvas.height*box[1]);
+                const sw=Math.max(1,Math.floor(canvas.width*box[2])),sh=Math.max(1,Math.floor(canvas.height*box[3]));
+                const stepX=Math.max(1,Math.floor(sw/40)),stepY=Math.max(1,Math.floor(sh/40));
+                const data=ctx.getImageData(sx,sy,sw,sh).data;
+                let white=0,bright=0,dark=0,total=0;
+                for(let y=0;y<sh;y+=stepY)for(let x=0;x<sw;x+=stepX){
+                    const i=(y*sw+x)*4,r=data[i],g=data[i+1],b=data[i+2];total++;
+                    if(r>=238&&g>=238&&b>=238)white++;
+                    const mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+                    if(mx>=150&&mx-mn>=70)bright++; /* 橫幅的亮飽和色塊（黑板深色不算） */
+                    if(mx<130&&(0.299*r+0.587*g+0.114*b)<100)dark++;
+                }
+                return total?{whiteRatio:white/total,brightSaturatedRatio:bright/total,darkRatio:dark/total}:null;
+            }catch(e){return null;}
+        }
+        function practiceIsUnitBanner(pageNum,box){
+            const text=(pageTextItems[pageNum]||[])
+                .filter(it=>it.cx>=box[0]&&it.cx<=box[0]+box[2]&&it.cy>=box[1]&&it.cy<=box[1]+box[3])
+                .map(it=>it.str||'').join('');
+            const ratios=practiceColorRatios(pageNum,box)||{};
+            return practiceBannerFeatures(Object.assign({box,text},ratios));
+        }
         /* 句型段的黑板公式圖（深色黑板＋公式文字）本身就是文字很多的圖，
            不能被「文字圖/文字區塊」排除掉：句型段圖片免文字密度排除，
            黑板偵測補抓的框只在句型段保留（其他段落不靠它補圖，避免深色情境圖重複）。 */
@@ -2342,11 +2389,13 @@ body>header,body>main,.crop-topbar{max-width:100%}
             if(frontPages&&frontPages.has(c.pageNum))return false;
             const section=practiceSectionAt(rangeInfo,c.pageNum,c.box);
             if(c.blackboard)return practiceIsPatternSection(section);
+            if(practiceIsUnitBanner(c.pageNum,c.box))return false; /* 單元橫幅/頁首裝飾不放，黑板補抓框已在上一行豁免 */
             if(practiceIsPatternSection(section))return true;
             const st=practiceTextStats(c.pageNum,c.box);
             return !(st.chars>=80||st.lines>=8);
         }
         function practiceFallbackKeep(pageNum,box,rangeInfo){
+            if(practiceIsUnitBanner(pageNum,box))return false; /* 版面備援也不要把單元橫幅當插圖 */
             return practiceIsPatternSection(practiceSectionAt(rangeInfo,pageNum,box))
                 ||!practiceTextDense(pageNum,box);
         }
@@ -2618,7 +2667,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             return {picked,excluded:Math.max(0,total-picked.length),found:total};
         }
 
-        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,sectionAt:practiceSectionAt,isPatternSection:practiceIsPatternSection,keepSceneCandidate:practiceKeepSceneCandidate,fallbackKeep:practiceFallbackKeep,blackboardFromGrid:practiceBlackboardBoxesFromGrid,blackboardBoxes:practiceBlackboardBoxes,frontMatterPages:practiceFrontMatterPages,vocabPages:practiceVocabPages,isVocabCard:practiceIsVocabCard,gridSiblings:practiceGridSiblings,titleAbove:practiceTitleAbove,whiteRatio:practiceWhiteRatio,headingKind:practiceHeadingKind,textStats:practiceTextStats,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul,applyTarget:applyPracticeTargetToItems,resolvedTarget:practiceResolvedTarget,syncTargetFromDetection:syncPracticeTargetFromDetection,targetManual:practiceTargetManual};
+        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,sectionAt:practiceSectionAt,isPatternSection:practiceIsPatternSection,bannerFeatures:practiceBannerFeatures,isUnitBanner:practiceIsUnitBanner,colorRatios:practiceColorRatios,keepSceneCandidate:practiceKeepSceneCandidate,fallbackKeep:practiceFallbackKeep,blackboardFromGrid:practiceBlackboardBoxesFromGrid,blackboardBoxes:practiceBlackboardBoxes,frontMatterPages:practiceFrontMatterPages,vocabPages:practiceVocabPages,isVocabCard:practiceIsVocabCard,gridSiblings:practiceGridSiblings,titleAbove:practiceTitleAbove,whiteRatio:practiceWhiteRatio,headingKind:practiceHeadingKind,textStats:practiceTextStats,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul,applyTarget:applyPracticeTargetToItems,resolvedTarget:practiceResolvedTarget,syncTargetFromDetection:syncPracticeTargetFromDetection,targetManual:practiceTargetManual};
 
         // 綁定上傳事件
         fileInputTop.addEventListener('change', handleFileSelect);
