@@ -798,7 +798,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
         <section id="practice-bar" aria-label="綜合活動圖片設定">
             <h2>🖼️ 綜合活動圖片模式</h2>
             <div class="pr-controls">
-                <p class="cl-note pr-note">只顯示「句型及練習／看圖回答問題／對話練習／看圖說故事」標題之後、「聾人文化」之前的所有插圖（不限張數）；標題之前的圖片（包含手語詞彙圖）一律不抓，找不到標題時不備援抓圖，請用「新增詞彙框」手動框選。依所在段落自動命名；每段可再上傳多張，套用會附加顯示。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
+                <p class="cl-note pr-note">只顯示「句型及練習／看圖回答問題／對話練習／看圖說故事」標題之後、「聾人文化」之前的所有插圖（不限張數，句型段的黑板公式圖也會抓）；標題之前的圖片（包含手語詞彙圖）一律不抓，找不到標題時不備援抓圖，請用「新增詞彙框」手動框選。依所在段落自動命名；每段可再上傳多張，套用會附加顯示。冊別與單元先自動偵測，偵測錯了直接改「上傳到」，卡片檔名會跟著改。</p>
                 <div class="pr-target" aria-label="上傳目標">
                     <span class="pr-target-label">上傳到：</span>
                     <label class="pr-field">冊別<select id="prBook" aria-label="上傳到第幾冊">
@@ -2318,6 +2318,38 @@ body>header,body>main,.crop-topbar{max-width:100%}
             return rangeInfo.ranges.some(r=>centerPos>r.startPos&&centerPos<r.endPos
                 &&!(r.exclusions||[]).some(x=>centerPos>x.startPos&&centerPos<x.endPos));
         }
+        /* 圖片中心落在區間的哪一段（依圖片前最近的段落標題）；區間外/排除段回 null */
+        function practiceSectionAt(rangeInfo,pageNum,box){
+            if(!rangeInfo||!rangeInfo.ranges.length)return null;
+            const centerPos=pageNum+(box[1]+box[3]/2);
+            for(const r of rangeInfo.ranges){
+                if(centerPos>r.startPos&&centerPos<r.endPos
+                    &&!(r.exclusions||[]).some(x=>centerPos>x.startPos&&centerPos<x.endPos)){
+                    let section=r.startKind;
+                    for(const m of (r.markers||[]))if(centerPos>m.pos)section=m.kind;
+                    return section;
+                }
+            }
+            return null;
+        }
+        function practiceIsPatternSection(section){
+            return section==='patternPractice'||section==='pattern1'||section==='pattern2';
+        }
+        /* 句型段的黑板公式圖（深色黑板＋公式文字）本身就是文字很多的圖，
+           不能被「文字圖/文字區塊」排除掉：句型段圖片免文字密度排除，
+           黑板偵測補抓的框只在句型段保留（其他段落不靠它補圖，避免深色情境圖重複）。 */
+        function practiceKeepSceneCandidate(c,rangeInfo,frontPages){
+            if(frontPages&&frontPages.has(c.pageNum))return false;
+            const section=practiceSectionAt(rangeInfo,c.pageNum,c.box);
+            if(c.blackboard)return practiceIsPatternSection(section);
+            if(practiceIsPatternSection(section))return true;
+            const st=practiceTextStats(c.pageNum,c.box);
+            return !(st.chars>=80||st.lines>=8);
+        }
+        function practiceFallbackKeep(pageNum,box,rangeInfo){
+            return practiceIsPatternSection(practiceSectionAt(rangeInfo,pageNum,box))
+                ||!practiceTextDense(pageNum,box);
+        }
         /* 詞彙頁整頁排除（2026-12-31）：頁首有「手語詞彙／詞彙／生詞」橫幅，
            或整頁都是短詞彙標題（續頁無橫幅）且沒有綜合活動段標題的頁面，
            是手語詞彙圖，不進綜合活動模式。 */
@@ -2474,6 +2506,66 @@ body>header,body>main,.crop-topbar{max-width:100%}
             }
             return list;
         }
+        /* 黑板公式圖偵測（2027-01-01 老師截圖）：句型練習的圖是深色黑板＋公式文字，
+           黑板可能是向量矩形＋文字層，不在內嵌圖片物件裡，靠內嵌圖偵測抓不到；
+           版面區塊備援又會因公式文字多被當文字區塊排除。改直接掃渲染像素找
+           「大面積深色實心寬矩形」：列/欄深色比例高、寬而扁，才算黑板；
+           白底文字段落深色比例低，不會誤判。框向外擴一點把木框也包進來。 */
+        function practiceBlackboardBoxesFromGrid(grid,gw,gh,pageAspect){
+            const bands=(frac,total,minFrac,minSize,gapTol)=>{
+                const out=[];let start=-1,gap=0;
+                for(let i=0;i<total;i++){
+                    if(frac[i]>=minFrac){if(start<0)start=i;gap=0;}
+                    else if(start>=0){
+                        gap++;
+                        if(gap>gapTol){
+                            if(i-gap-start>=minSize)out.push([start,i-gap]);
+                            start=-1;gap=0;
+                        }
+                    }
+                }
+                if(start>=0&&total-start>=minSize)out.push([start,total]);
+                return out;
+            };
+            const rowFrac=new Array(gh).fill(0);
+            for(let gy=0;gy<gh;gy++){
+                let n=0;for(let gx=0;gx<gw;gx++)if(grid[gy*gw+gx])n++;
+                rowFrac[gy]=gw?n/gw:0;
+            }
+            const boxes=[];
+            for(const [ry0,ry1] of bands(rowFrac,gh,0.30,Math.round(gh*0.07),Math.max(2,Math.round(gh*0.01)))){
+                const colFrac=new Array(gw).fill(0);
+                for(let gx=0;gx<gw;gx++){
+                    let n=0;for(let gy=ry0;gy<ry1;gy++)if(grid[gy*gw+gx])n++;
+                    colFrac[gx]=(ry1-ry0)?n/(ry1-ry0):0;
+                }
+                for(const [cx0,cx1] of bands(colFrac,gw,0.45,Math.round(gw*0.32),Math.max(2,Math.round(gw*0.01)))){
+                    const w=(cx1-cx0)/gw,h=(ry1-ry0)/gh;
+                    /* 黑板是寬扁大矩形：用實際長寬比判斷（相對座標要乘頁面長寬比） */
+                    if(w<0.32||h<0.07||(w/h)*(pageAspect||gw/gh)<1.25)continue;
+                    const padX=0.022,padY=0.016; /* 包入黑板木框 */
+                    const x=Math.max(0,cx0/gw-padX),y=Math.max(0,ry0/gh-padY);
+                    boxes.push([x,y,Math.min(1-x,w+padX*2),Math.min(1-y,h+padY*2)]);
+                }
+            }
+            return practiceMergeBoxes(boxes);
+        }
+        function practiceBlackboardBoxes(pageNum){
+            try{
+                const canvas=pageCanvases[pageNum];if(!canvas)return [];
+                const W=canvas.width,H=canvas.height;
+                const data=canvas.getContext('2d').getImageData(0,0,W,H).data;
+                const step=4,gw=Math.ceil(W/step),gh=Math.ceil(H/step);
+                const grid=new Uint8Array(gw*gh);
+                for(let gy=0;gy<gh;gy++)for(let gx=0;gx<gw;gx++){
+                    const i=((gy*step)*W+gx*step)*4;
+                    const r=data[i],g=data[i+1],b=data[i+2];
+                    /* 深色實心（黑板墨綠/深藍等）：整體暗、不是亮色裝飾 */
+                    if(Math.max(r,g,b)<130&&(0.299*r+0.587*g+0.114*b)<100)grid[gy*gw+gx]=1;
+                }
+                return practiceBlackboardBoxesFromGrid(grid,gw,gh,W/H);
+            }catch(e){return [];}
+        }
         /* 前置頁（編者的話/目錄等）不是情境圖，整頁排除 */
         function practiceFrontMatterPages(textByPage,numPages){
             const pages=new Set();
@@ -2526,7 +2618,7 @@ body>header,body>main,.crop-topbar{max-width:100%}
             return {picked,excluded:Math.max(0,total-picked.length),found:total};
         }
 
-        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,frontMatterPages:practiceFrontMatterPages,vocabPages:practiceVocabPages,isVocabCard:practiceIsVocabCard,gridSiblings:practiceGridSiblings,titleAbove:practiceTitleAbove,whiteRatio:practiceWhiteRatio,headingKind:practiceHeadingKind,textStats:practiceTextStats,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul,applyTarget:applyPracticeTargetToItems,resolvedTarget:practiceResolvedTarget,syncTargetFromDetection:syncPracticeTargetFromDetection,targetManual:practiceTargetManual};
+        window.__practice={name:practiceName,autoName:practiceAutoName,preset:practicePresetCount,ratio:currentPracticeRatio,detectBookUnit:detectPracticeBookUnit,autoSections:PRACTICE_AUTO_SECTIONS,ratioBox:practiceRatioBox,sections:PRACTICE_SECTIONS,findRanges:findPracticeRanges,blockInRanges:practiceBlockInRanges,sectionAt:practiceSectionAt,isPatternSection:practiceIsPatternSection,keepSceneCandidate:practiceKeepSceneCandidate,fallbackKeep:practiceFallbackKeep,blackboardFromGrid:practiceBlackboardBoxesFromGrid,blackboardBoxes:practiceBlackboardBoxes,frontMatterPages:practiceFrontMatterPages,vocabPages:practiceVocabPages,isVocabCard:practiceIsVocabCard,gridSiblings:practiceGridSiblings,titleAbove:practiceTitleAbove,whiteRatio:practiceWhiteRatio,headingKind:practiceHeadingKind,textStats:practiceTextStats,mergeBoxes:practiceMergeBoxes,pickTop3:practicePickTop3,imageBoxFromCtm:practiceImageBoxFromCtm,matMul:practiceMatMul,applyTarget:applyPracticeTargetToItems,resolvedTarget:practiceResolvedTarget,syncTargetFromDetection:syncPracticeTargetFromDetection,targetManual:practiceTargetManual};
 
         // 綁定上傳事件
         fileInputTop.addEventListener('change', handleFileSelect);
@@ -2610,22 +2702,30 @@ body>header,body>main,.crop-topbar{max-width:100%}
                         if (embedded.length) {
                             for (const box of embedded) allCandidates.push({pageNum, box});
                         } else {
-                            /* 無內嵌圖片（向量繪圖/掃描）：版面區塊備援，排除文字塊 */
+                            /* 無內嵌圖片（向量繪圖/掃描）：版面區塊備援，排除文字塊；
+                               但句型段黑板公式圖文字多，不能被文字密度排除 */
                             for (const b of detectBlocksByWhitespace(pageCanvases[pageNum])) {
-                                if (practiceTextDense(pageNum, b.box)) practiceTextExcludedCount++;
-                                else allCandidates.push({pageNum, box: b.box});
+                                if (practiceFallbackKeep(pageNum, b.box, practiceRangeInfo))
+                                    allCandidates.push({pageNum, box: b.box});
+                                else practiceTextExcludedCount++;
                             }
+                        }
+                        /* 黑板公式圖補抓：黑板可能是向量矩形不在內嵌圖裡（同頁只有小女孩等裝飾內嵌圖時
+                           上面的備援也不會跑），區間內頁面一律掃深色黑板框，句型段才保留 */
+                        if ((practiceRangeInfo.ranges||[]).some(r=>pageNum>=r.startPage&&pageNum<=r.endPage)) {
+                            for (const box of practiceBlackboardBoxes(pageNum))
+                                allCandidates.push({pageNum, box, blackboard:true});
                         }
                     }
                     /* 排除編者的話等前置頁，以及整頁文字圖（框內文字很多的內嵌圖） */
                     const frontPages = practiceFrontMatterPages(pageTextItems, pdfDoc.numPages);
                     /* 只靠標題區間把關（標題前一律不抓），不再用白底/格狀特徵猜詞彙卡，
-                       避免區間內的白底情境圖被誤刪；僅排除前置頁與整頁文字圖。 */
+                       避免區間內的白底情境圖被誤刪；僅排除前置頁與整頁文字圖。
+                       句型段例外：黑板公式圖本來就文字多，免文字排除（見 practiceKeepSceneCandidate）。 */
                     const sceneCandidates = allCandidates.filter((c) => {
-                        if (frontPages.has(c.pageNum)) return false;
-                        const st = practiceTextStats(c.pageNum, c.box);
-                        if (st.chars >= 80 || st.lines >= 8) { practiceTextExcludedCount++; return false; }
-                        return true;
+                        const keep = practiceKeepSceneCandidate(c, practiceRangeInfo, frontPages);
+                        if (!keep && !frontPages.has(c.pageNum) && !c.blackboard) practiceTextExcludedCount++;
+                        return keep;
                     });
                     practiceExcludedCount += allCandidates.length - sceneCandidates.length;
                     const inRange = sceneCandidates.filter(c =>
